@@ -1,0 +1,1974 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loker — superapp pribadi</title>
+<link rel="icon" href="data:,">
+<script>
+  // Pasang tema sebelum render supaya tidak berkedip putih. Pilihan: system | light | dark.
+  (function () {
+    var pref = 'system';
+    try { pref = localStorage.getItem('loker-theme') || 'system'; } catch (e) {}
+    var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.themePref = pref;
+  })();
+</script>
+<style>
+/* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+   Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+   Native hidden and closed-dialog states take precedence over component display rules. */
+@layer od-layout {
+  [hidden]:not([hidden="until-found" i]) { display: none !important; }
+  dialog:not([open]) { display: none !important; }
+
+  :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+  .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+  .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+  .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+  .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+  .od-fill    { flex: 1 1 0; min-width: 0; }
+  .od-fixed   { flex: none; }
+  .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+  .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+  :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+  .od-tile { display: grid; grid-template-rows: auto 1fr; }
+  :where(.od-tile) > :where(*) { display: block; }
+
+  .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+  .od-media-cover { object-fit: cover; }
+
+  .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+  .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .od-clamp-2 { -webkit-line-clamp: 2; }
+  .od-clamp-3 { -webkit-line-clamp: 3; }
+  .od-lines-2 { min-height: calc(2 * 1.4em); }
+  .od-nowrap  { white-space: nowrap; }
+  .od-keep    { word-break: keep-all; overflow-wrap: anywhere; }
+
+  .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+  .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+  .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+             padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+  .od-rail::-webkit-scrollbar { display: none; }
+  :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+  :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+  .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+  .od-touch  { min-width: 44px; min-height: 44px; }
+}
+:root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+/* /OD-LAYOUT-PRIMITIVES v1 */
+
+/* ---------- Tokens ---------- */
+:root {
+  --font-display: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif;
+  --font-ui: ui-sans-serif, -apple-system, "Segoe UI", system-ui, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --bg: #fbf6ec;
+  --surface: #ffffff;
+  --surface-2: #f3ede1;
+  --ink: #111111;
+  --ink-2: #333333;
+  --ink-3: #595959;
+  --focus: #1a4dff;
+  --link: #0b3bd6;
+
+  /* Fills — always paired with ink text */
+  --yellow: #ffd84d;
+  --blue: #8cc0ff;
+  --pink: #ffa6d2;
+  --purple: #cdb0ff;
+  --green: #86e3a8;
+  --grey: #dadada;
+  --orange: #ffb547;
+  --lime: #c9f24a;
+  --coral: #ffb3a0;
+
+  /* Stage colours — used on chips, columns, progress */
+  --st-preparing: var(--grey);
+  --st-applied: var(--blue);
+  --st-test: var(--yellow);
+  --st-interview: var(--purple);
+  --st-final: var(--pink);
+  --st-offer: var(--green);
+
+  --hl: #fffdf3; /* sorotan kartu/langkah aktif */
+  --drop: rgba(0, 0, 0, .06);
+  --shadow-c: #111111;
+
+  --bw: 2px;
+  --bw-strong: 3px;
+  --sh: 4px 4px 0 var(--shadow-c);
+  --sh-sm: 2px 2px 0 var(--shadow-c);
+  --sh-lg: 6px 6px 0 var(--shadow-c);
+  --r: 10px;
+  --r-sm: 6px;
+
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-base: 16px; --fs-lg: 20px; --fs-xl: 28px; --fs-stat: clamp(32px, 3vw, 44px);
+  --lh: 1.5;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --sidebar: 232px;
+  --panel: 480px;
+  --dur-fast: 120ms; --dur: 220ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  color-scheme: light;
+}
+
+/* ---------- Dark mode ----------
+   Latar abu gelap (bukan hitam) supaya bayangan hitam tetap terbaca; border jadi krem.
+   Warna isi diturunkan sedikit, teks di atasnya tetap hitam (lihat "pulau terang" di bawah). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1e1d24;
+  --surface: #2a2932;
+  --surface-2: #34333d;
+  --ink: #f2ead8;
+  --ink-2: #ddd5c3;
+  --ink-3: #b3ab9a;
+  --focus: #7fa2ff;
+  --link: #9dbbff;
+  --hl: #34333d;
+  --drop: rgba(242, 234, 216, .08);
+  --shadow-c: #000000;
+  --yellow: #f5cf45; --blue: #7fb2f0; --pink: #f29ac6; --purple: #bea3f0; --green: #78d39a;
+  --grey: #c4c4c4; --orange: #f0a83f; --lime: #bce342; --coral: #f0a693;
+}
+/* Pulau terang: elemen berlatar warna memakai token terang lagi, supaya teks dan isi di dalamnya tetap hitam di atas warna. */
+:root[data-theme="dark"] :is(.brand-mark, .nav-item[aria-current="page"], .xp-card, .btn-primary, .btn-yellow,
+  .chip-yellow, .chip-green, .chip-coral, .chip-blue, .chip-grey, .chip-purple, .chip-gate,
+  .st-preparing, .st-applied, .st-test, .st-interview, .st-final, .st-offer,
+  .tile-yellow, .tile-blue, .tile-pink, .tile-purple, .tile-green, .tile-orange,
+  .session, .skips > summary, .table th, .th-item[aria-current="true"], .banner-warn, .banner-danger, .toast-btn) {
+  --ink: #111111; --ink-2: #333333; --ink-3: #4a4a4a; --surface: #ffffff; --surface-2: #f3ede1;
+  --link: #0b3bd6; --focus: #1a4dff; --hl: #fffdf3;
+  color: var(--ink);
+}
+@media (hover: hover) { :root[data-theme="dark"] .menu-pop button:hover { color: #111; } }
+
+.theme-switch { display: grid; grid-template-columns: repeat(3, 1fr); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); overflow: hidden; background: var(--surface); }
+.theme-switch button { padding: 4px 0; font-size: var(--fs-xs); font-weight: 700; }
+.theme-switch button + button { border-left: 1.5px solid var(--ink); }
+.theme-switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-md)/var(--lh) var(--font-ui); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.muted { color: var(--ink-3); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.display { font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; }
+
+/* ---------- Shell ---------- */
+.app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); height: 100vh; min-width: 1024px; }
+.sidebar { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4) var(--s3); border-right: var(--bw-strong) solid var(--ink); background: var(--surface); overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); }
+.brand-mark { width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--lime); border: var(--bw) solid var(--ink); box-shadow: var(--sh-sm); display: grid; place-items: center; font: 800 var(--fs-base)/1 var(--font-display); flex: none; }
+.brand-name { font: 800 var(--fs-lg)/1 var(--font-display); letter-spacing: -.02em; }
+.nav { display: flex; flex-direction: column; gap: var(--s1); }
+.nav-item { display: flex; align-items: center; gap: var(--s3); padding: 6px var(--s2); border-radius: var(--r-sm); border: var(--bw) solid transparent; min-height: 36px; text-align: left; font-weight: 600; }
+.nav-item .od-icon { --od-icon-size: 18px; }
+.nav-label { flex: 1; min-width: 0; }
+.nav-count { font-size: var(--fs-xs); font-weight: 700; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.nav-item[aria-current="page"] { background: var(--yellow); border-color: var(--ink); box-shadow: var(--sh-sm); }
+.nav-item[aria-current="page"] .nav-count { background: var(--surface); }
+@media (hover: hover) { .nav-item:not([aria-current="page"]):hover { background: var(--surface-2); border-color: var(--ink); } }
+.sidebar-foot { margin-top: auto; display: grid; gap: var(--s2); }
+.xp-card { position: relative; display: grid; gap: 2px; padding: var(--s3); border: var(--bw) solid var(--ink); border-radius: var(--r); background: var(--lime); box-shadow: var(--sh-sm); }
+.xp-num { font: 800 var(--fs-lg)/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.xp-label { font-size: var(--fs-xs); font-weight: 600; }
+.xp-pop { position: absolute; right: var(--s3); top: -4px; font: 800 var(--fs-md)/1 var(--font-display); background: var(--ink); color: var(--lime); padding: 4px 8px; border-radius: 999px; pointer-events: none; animation: xp-pop 800ms var(--ease-out) forwards; }
+@keyframes xp-pop { 0% { transform: translateY(8px) scale(.6); opacity: 0; } 25% { transform: translateY(-4px) scale(1.1); opacity: 1; } 70% { transform: translateY(-10px) scale(1); opacity: 1; } 100% { transform: translateY(-18px); opacity: 0; } }
+.foot-cost { font-size: var(--fs-xs); color: var(--ink-3); padding: 0 var(--s1); }
+
+main { min-width: 0; height: 100vh; overflow: hidden; }
+.view { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.view-head { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s6); border-bottom: var(--bw) solid var(--ink); background: var(--bg); min-height: 72px; }
+.view-title { font: 800 var(--fs-xl)/1.1 var(--font-display); letter-spacing: -.025em; }
+.view-title:focus { outline: none; } /* fokus programatik saat pindah halaman (untuk screen reader), bukan target klik */
+.view-sub { color: var(--ink-3); font-size: var(--fs-sm); }
+.view-body { overflow-y: auto; padding: var(--s5) var(--s6) var(--s7); }
+
+@media (max-width: 1279px) {
+  :root { --sidebar: 72px; --panel: 440px; }
+  .brand-name, .nav-label, .nav-count, .xp-label, .foot-cost { display: none; }
+  .nav-item { justify-content: center; padding: var(--s2); }
+  .brand { justify-content: center; }
+  .xp-card { padding: var(--s2); text-align: center; }
+  .xp-num { font-size: var(--fs-sm); }
+  .view-head, .view-body { padding-inline: var(--s5); }
+  .chat-layout { grid-template-columns: 240px minmax(0, 1fr) !important; }
+}
+
+/* ---------- Components ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 34px; padding: 0 var(--s3); border-radius: var(--r-sm); font-weight: 700; font-size: var(--fs-sm); white-space: nowrap; border: var(--bw) solid var(--ink); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: var(--sh-sm); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast); }
+.btn .od-icon { --od-icon-size: 16px; }
+.btn-primary { background: var(--lime); }
+.btn-yellow { background: var(--yellow); }
+.btn-ghost { box-shadow: none; border-color: transparent; background: transparent; }
+.btn-sm { min-height: 28px; padding: 0 var(--s2); font-size: var(--fs-xs); }
+.btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+.btn:disabled { background: var(--surface-2); color: var(--ink-3); border-color: var(--ink-3); box-shadow: none; cursor: not-allowed; }
+@media (hover: hover) {
+  .btn:not(:disabled):not(.btn-ghost):hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: var(--ink); }
+}
+.icon-btn { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: var(--r-sm); border: var(--bw) solid transparent; flex: none; }
+.icon-btn .od-icon { --od-icon-size: 18px; }
+@media (hover: hover) { .icon-btn:hover { background: var(--surface-2); border-color: var(--ink); } }
+kbd { font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 0 5px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--surface); box-shadow: 1px 1px 0 var(--ink); }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 var(--s2); border-radius: 999px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; background: var(--surface); border: var(--bw) solid var(--ink); }
+.chip .od-icon { --od-icon-size: 12px; }
+button.chip { cursor: pointer; }
+.chip-yellow { background: var(--yellow); }
+.chip-green { background: var(--green); }
+.chip-coral { background: var(--coral); }
+.chip-blue { background: var(--blue); }
+.chip-grey { background: var(--grey); }
+.chip-purple { background: var(--purple); }
+.chip-gate { background: var(--orange); white-space: normal; text-align: left; line-height: 1.3; padding-block: 2px; }
+.st-preparing { background: var(--st-preparing); }
+.st-applied { background: var(--st-applied); }
+.st-test { background: var(--st-test); }
+.st-interview { background: var(--st-interview); }
+.st-final { background: var(--st-final); }
+.st-offer { background: var(--st-offer); }
+
+.src-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: var(--fs-sm); color: var(--link); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; overflow-wrap: anywhere; }
+.url-full { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); }
+.url-full a { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--link); overflow-wrap: anywhere; word-break: break-all; }
+
+.box { background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); }
+.section { display: grid; gap: var(--s3); align-content: start; }
+.section-head { display: flex; align-items: center; gap: var(--s3); }
+.section-title { font: 800 var(--fs-md)/1.2 var(--font-display); letter-spacing: -.01em; }
+.section-head > .link { margin-left: auto; }
+.link { font-size: var(--fs-sm); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+
+.empty { display: grid; gap: 2px; padding: var(--s3) var(--s4); border: var(--bw) dashed var(--ink-3); border-radius: var(--r); color: var(--ink-3); font-size: var(--fs-sm); background: var(--surface); }
+.empty strong { color: var(--ink); font-weight: 700; }
+
+.list > li + li { border-top: var(--bw) solid var(--ink); }
+.row-btn { width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); text-align: left; min-height: 56px; }
+@media (hover: hover) { .row-btn:hover { background: var(--surface-2); } }
+.row-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.row-title { font-weight: 700; }
+.row-meta { color: var(--ink-3); font-size: var(--fs-sm); }
+.row-side { flex: none; display: flex; align-items: center; gap: var(--s2); }
+.row-static { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); min-height: 56px; }
+.logo { width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--surface); border: var(--bw) solid var(--ink); display: grid; place-items: center; font: 800 var(--fs-xs)/1 var(--font-display); flex: none; }
+.logo .od-icon { --od-icon-size: 18px; }
+
+.field { display: grid; gap: var(--s1); }
+.field label { font-size: var(--fs-xs); font-weight: 700; }
+.input { width: 100%; min-height: 38px; padding: var(--s2) var(--s3); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); background: var(--surface); resize: vertical; line-height: var(--lh); }
+.input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.field-error { color: #9b1c0c; font-size: var(--fs-xs); font-weight: 700; }
+.capture-row { display: flex; gap: var(--s2); align-items: flex-end; }
+.capture-row .input { flex: 1; }
+.foot-note { font-size: var(--fs-xs); color: var(--ink-3); }
+
+.tabs { display: inline-flex; gap: var(--s1); padding: 3px; background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); }
+.tab { height: 28px; padding: 0 var(--s3); border-radius: 4px; font-size: var(--fs-sm); font-weight: 700; border: var(--bw) solid transparent; white-space: nowrap; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--surface); }
+@media (hover: hover) { .tab[aria-selected="false"]:hover { border-color: var(--ink); } }
+
+.menu { position: relative; display: inline-block; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-pop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 15; display: grid; gap: 2px; min-width: 168px; padding: var(--s1); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--sh); }
+.menu-pop button { text-align: left; padding: 6px var(--s2); border-radius: 4px; font-weight: 600; font-size: var(--fs-sm); }
+@media (hover: hover) { .menu-pop button:hover { background: var(--yellow); } }
+
+.hermes { flex: none; display: block; }
+
+/* ---------- Beranda bento ---------- */
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s4); }
+.tile { border: var(--bw-strong) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); padding: var(--s4) var(--s5); background: var(--surface); min-width: 0; display: grid; gap: var(--s3); align-content: start; }
+.span-2 { grid-column: span 2; } .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; }
+.tile-yellow { background: var(--yellow); } .tile-blue { background: var(--blue); } .tile-pink { background: var(--pink); } .tile-purple { background: var(--purple); } .tile-green { background: var(--green); } .tile-orange { background: var(--orange); }
+.tile-label { font: 800 var(--fs-sm)/1.2 var(--font-display); }
+.tile-num { font: 800 var(--fs-stat)/1 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile-hint { font-size: var(--fs-xs); font-weight: 600; }
+.digest { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.digest-text { font: 700 var(--fs-lg)/1.35 var(--font-display); letter-spacing: -.01em; }
+.digest-sub { font-size: var(--fs-sm); margin-top: var(--s2); }
+.ring-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s4); align-items: center; }
+.recap { font: 700 var(--fs-base)/1.45 var(--font-display); }
+.recap b { font-size: var(--fs-lg); }
+.tile .list { border: var(--bw) solid var(--ink); border-radius: var(--r-sm); background: var(--surface); }
+.tile .row-btn { min-height: 52px; padding: var(--s2) var(--s3); }
+.remind { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); }
+.tile > *, .remind .od-fill { min-width: 0; }
+.remind + .remind { border-top: var(--bw) solid var(--ink); }
+
+/* ---------- Lowongan ---------- */
+.session { display: grid; gap: var(--s3); padding: var(--s4); background: var(--blue); }
+.session-line { font: 800 var(--fs-lg)/1.2 var(--font-display); }
+.sources summary { cursor: pointer; font-weight: 700; font-size: var(--fs-sm); width: max-content; }
+.src-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1) var(--s5); margin-top: var(--s2); }
+.src-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 40px; gap: var(--s2); align-items: center; font-size: var(--fs-xs); font-weight: 600; }
+.src-bar { height: 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--surface); overflow: hidden; }
+.src-bar > span { display: block; height: 100%; background: var(--ink); }
+.src-n { text-align: right; font-variant-numeric: tabular-nums; }
+.flow { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; font-size: var(--fs-xs); font-weight: 700; }
+.flow li { display: inline-flex; align-items: center; gap: var(--s1); }
+.flow li + li::before { content: "→"; color: var(--ink-3); margin-right: var(--s1); }
+.bulkbar { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--ink); color: var(--surface); border-radius: var(--r-sm); margin-top: var(--s3); }
+.bulkbar .btn { box-shadow: none; }
+.jobs { display: grid; gap: var(--s3); margin-top: var(--s3); }
+.job { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--s4); padding: var(--s4); align-items: start; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.job.is-active { box-shadow: var(--sh-lg); transform: translate(-2px, -2px); background: var(--hl); }
+.job:focus-visible { outline-offset: 4px; }
+.check { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); cursor: pointer; }
+.job-head { display: flex; align-items: flex-start; gap: var(--s3); }
+.job-company { font-size: var(--fs-sm); font-weight: 700; color: var(--ink-2); }
+.job-title { font: 800 var(--fs-base)/1.3 var(--font-display); text-align: left; }
+@media (hover: hover) { .job-title:hover { text-decoration: underline; text-decoration-thickness: 2px; } }
+.job-meta { color: var(--ink-2); font-size: var(--fs-sm); }
+.reason { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2); align-items: start; font-size: var(--fs-sm); max-width: 76ch; }
+.reason b { font-weight: 800; }
+.job-actions { display: grid; gap: var(--s2); justify-items: stretch; min-width: 148px; }
+.skips { margin-top: var(--s5); }
+.skips > summary { cursor: pointer; font: 800 var(--fs-base)/1.2 var(--font-display); padding: var(--s3) var(--s4); background: var(--grey); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh-sm); width: max-content; }
+.skip-list { display: grid; gap: var(--s2); margin-top: var(--s3); }
+.skip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); align-items: center; }
+.triage-hint { display: flex; gap: var(--s3); flex-wrap: wrap; font-size: var(--fs-xs); color: var(--ink-3); margin-top: var(--s4); }
+
+/* ---------- Papan ---------- */
+.board-wrap { overflow: auto; padding: var(--s5) var(--s6); }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: var(--s3); min-height: 100%; align-items: start; }
+.col { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.col > * { min-width: 0; }
+.col { border-radius: var(--r); transition: background-color var(--dur-fast) var(--ease-out); }
+.col.is-drop { background: var(--drop); outline: 2px dashed var(--ink); outline-offset: 4px; }
+.card[draggable="true"] { cursor: grab; }
+.card.is-dragging { opacity: .4; }
+.col-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); font: 800 var(--fs-sm)/1.2 var(--font-display); box-shadow: var(--sh-sm); }
+.col-count { margin-left: auto; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 999px; min-width: 22px; height: 20px; display: inline-grid; place-items: center; font-size: var(--fs-xs); padding: 0 6px; }
+.card { display: grid; gap: var(--s2); padding: var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.card.is-open { background: var(--hl); box-shadow: var(--sh-lg); transform: translate(-2px, -2px); }
+.card-open { display: grid; gap: var(--s1); text-align: left; }
+@media (hover: hover) { .card-open:hover .card-company { text-decoration: underline; text-decoration-thickness: 2px; } }
+.card-company { font: 800 var(--fs-base)/1.2 var(--font-display); }
+.card-role { color: var(--ink-2); font-size: var(--fs-sm); }
+.card-next { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 600; min-width: 0; }
+.card-next > .od-truncate { min-width: 0; }
+.steps-bar { display: flex; gap: 2px; }
+.steps-bar > span { flex: 1; height: 6px; border: 1.5px solid var(--ink); border-radius: 2px; }
+.step-list { display: grid; gap: 0; border: var(--bw) solid var(--ink); border-radius: var(--r-sm); background: var(--surface); }
+.step-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: var(--s2); align-items: center; padding: var(--s2) var(--s3); font-size: var(--fs-sm); }
+.step-row + .step-row { border-top: 1.5px solid var(--ink); }
+.step-row.is-current { background: var(--hl); font-weight: 800; }
+.step-row.is-done .step-label { color: var(--ink-3); text-decoration: line-through; }
+.step-tools { display: flex; gap: 2px; }
+.step-tools .btn { padding: 2px 6px; min-height: 0; }
+.step-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s2); }
+.card-next .od-icon { --od-icon-size: 12px; }
+.col-empty { padding: var(--s3); border: var(--bw) dashed var(--ink-3); border-radius: var(--r); color: var(--ink-3); font-size: var(--fs-xs); text-align: center; background: var(--surface); }
+
+/* ---------- Panel ---------- */
+.panel { position: fixed; top: 0; right: 0; bottom: 0; width: var(--panel); background: var(--bg); border-left: var(--bw-strong) solid var(--ink); box-shadow: -6px 0 0 rgba(17,17,17,.12); display: grid; grid-template-rows: auto auto minmax(0, 1fr); z-index: 20; transition: transform var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); }
+.panel.is-entering { transform: translateX(24px); opacity: 0; }
+.panel.is-leaving { transform: translateX(24px); opacity: 0; transition-duration: 150ms; transition-timing-function: var(--ease-in); }
+.panel-head { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s4) var(--s5) var(--s3); }
+.panel-title { font: 800 var(--fs-lg)/1.25 var(--font-display); letter-spacing: -.02em; }
+.panel-sub { color: var(--ink-2); font-weight: 600; }
+.panel-tabs { padding: 0 var(--s5) var(--s3); border-bottom: var(--bw) solid var(--ink); }
+.panel-body { overflow-y: auto; padding: var(--s5); display: grid; gap: var(--s5); align-content: start; }
+.panel-body.is-chat { overflow: hidden; padding: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; align-content: stretch; }
+
+.progress { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.progress-seg { height: 12px; border-radius: 3px; border: 1.5px solid var(--ink); }
+.progress-seg:not([class*="st-"]), .steps-bar > span:not([class*="st-"]) { background: var(--surface); }
+.progress-labels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; font-size: 10px; font-weight: 700; margin-top: var(--s1); color: var(--ink-3); }
+.progress-labels span { overflow-wrap: anywhere; line-height: 1.2; }
+.kv { display: grid; gap: 2px; }
+.kv dt { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 700; }
+.kv dd { font-weight: 700; }
+.actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+
+.timeline { display: grid; }
+.tl { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--s2); position: relative; padding-bottom: var(--s3); }
+.tl:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--ink); }
+.tl-mark { width: 22px; height: 22px; border-radius: 50%; border: var(--bw) solid var(--ink); display: grid; place-items: center; background: var(--surface); }
+.tl-mark .od-icon { --od-icon-size: 12px; }
+.tl-title { font-weight: 700; }
+
+.doc { display: grid; gap: var(--s2); padding: var(--s3); }
+.doc + .doc { margin-top: var(--s3); }
+.doc-head { display: flex; align-items: center; gap: var(--s2); }
+.doc-name { font: 800 var(--fs-md)/1.2 var(--font-display); flex: 1; }
+.doc-line { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--s2); font-size: var(--fs-xs); align-items: baseline; }
+.doc-line dt { color: var(--ink-3); font-weight: 700; }
+.doc-line dd { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px; }
+.doc-line a { font-weight: 700; color: var(--link); }
+
+.note { padding: var(--s2) var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); display: grid; gap: 2px; }
+.note + .note { margin-top: var(--s2); }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-meta { font-size: var(--fs-xs); color: var(--ink-3); }
+
+/* ---------- Watchlist ---------- */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); }
+.table th { text-align: left; font-size: var(--fs-xs); font-weight: 800; padding: var(--s2) var(--s4); border-bottom: var(--bw) solid var(--ink); background: var(--yellow); white-space: nowrap; }
+.table th:first-child { border-top-left-radius: 8px; } .table th:last-child { border-top-right-radius: 8px; }
+.table td { padding: var(--s3) var(--s4); border-bottom: 1.5px solid var(--ink); vertical-align: top; }
+.table td .src-link { white-space: nowrap; overflow-wrap: normal; }
+.table tr:last-child td { border-bottom: 0; }
+.table tr.is-dim td { color: var(--ink-3); }
+.td-actions { display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap; }
+.deadline { display: grid; gap: var(--s1); justify-items: start; }
+.title-btn { text-align: left; font-weight: 800; font-family: var(--font-display); font-size: var(--fs-md); }
+@media (hover: hover) { .title-btn:hover { text-decoration: underline; text-decoration-thickness: 2px; } }
+
+/* ---------- Chat ---------- */
+.chat-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.thread-list { border-right: var(--bw) solid var(--ink); overflow-y: auto; padding: var(--s4) var(--s3); display: grid; gap: var(--s4); align-content: start; background: var(--surface); }
+.tl-group { display: grid; gap: var(--s1); }
+.tl-group-title { font: 800 var(--fs-xs)/1 var(--font-display); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--s2) var(--s1); color: var(--ink-3); }
+.th-item { display: grid; gap: 2px; padding: var(--s2); border-radius: var(--r-sm); text-align: left; border: var(--bw) solid transparent; width: 100%; }
+.th-item[aria-current="true"] { background: var(--yellow); border-color: var(--ink); box-shadow: var(--sh-sm); }
+@media (hover: hover) { .th-item:not([aria-current="true"]):hover { background: var(--surface-2); border-color: var(--ink); } }
+.th-name { font-weight: 700; display: flex; gap: var(--s2); align-items: center; }
+.th-name .od-truncate { flex: 1; }
+.th-preview { font-size: var(--fs-xs); color: var(--ink-3); }
+.mount { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+
+.ctx { margin: var(--s3) var(--s5) 0; padding: var(--s2) var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); font-size: var(--fs-xs); max-height: 42vh; overflow-y: auto; }
+.ctx summary { cursor: pointer; font-weight: 800; }
+.ctx dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px var(--s3); margin-top: var(--s2); }
+.ctx dt { color: var(--ink-3); font-weight: 700; }
+.ctx dd { min-width: 0; overflow-wrap: anywhere; }
+.ctx a { color: var(--link); font-weight: 700; word-break: break-all; }
+.thread { overflow-y: auto; padding: var(--s5); min-height: 0; }
+.thread-inner { max-width: 760px; margin: 0 auto; display: grid; gap: var(--s5); }
+.starters { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s2); }
+.msg { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--s3); }
+.avatar { width: 36px; height: 36px; border-radius: var(--r-sm); display: grid; place-items: center; font: 800 var(--fs-xs)/1 var(--font-display); background: var(--surface); border: var(--bw) solid var(--ink); }
+.msg-body { display: grid; gap: var(--s2); min-width: 0; }
+.msg-head { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); flex-wrap: wrap; }
+.msg-name { font-weight: 800; }
+.msg-time { color: var(--ink-3); font-size: var(--fs-xs); }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-base); line-height: 1.6; max-width: 68ch; }
+.msg.user .msg-text { background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); padding: var(--s2) var(--s3); justify-self: start; }
+.caret { display: inline-block; width: 8px; height: 1em; vertical-align: -2px; background: var(--ink); margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.steps { display: grid; gap: 2px; padding: var(--s2) var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); font-size: var(--fs-sm); }
+.step { display: flex; align-items: center; gap: var(--s2); min-height: 24px; color: var(--ink-2); }
+.step .od-icon { --od-icon-size: 14px; }
+.step[data-s="running"] { color: var(--ink); font-weight: 700; }
+.step[data-s="running"] .od-icon { animation: spin .9s linear infinite; }
+.step[data-s="error"] { color: #9b1c0c; font-weight: 700; }
+.step[data-s="stopped"], .step[data-s="skipped"] { color: var(--ink-3); }
+.step-label { flex: 1; min-width: 0; }
+.step-note { font-size: var(--fs-xs); font-weight: 700; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.msg-foot { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-xs); color: var(--ink-3); flex-wrap: wrap; }
+.cost { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.banner { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 600; flex-wrap: wrap; }
+.banner .od-icon { --od-icon-size: 16px; flex: none; }
+.banner-text { flex: 1; min-width: 200px; }
+.banner-warn { background: var(--yellow); }
+.banner-danger { background: var(--coral); }
+.proposal { display: grid; gap: var(--s2); padding: var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); }
+.proposal-title { font: 800 var(--fs-md)/1.3 var(--font-display); }
+.proposal-actions { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.composer { border-top: var(--bw) solid var(--ink); background: var(--surface); padding: var(--s3) var(--s5) var(--s4); }
+.composer-inner { max-width: 760px; margin: 0 auto; display: grid; gap: var(--s2); }
+.composer-box { display: flex; align-items: flex-end; gap: var(--s2); padding: var(--s2); border: var(--bw) solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh-sm); }
+.composer-box:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.composer textarea { flex: 1; min-width: 0; border: 0; resize: none; background: transparent; padding: 6px var(--s2); max-height: 160px; line-height: var(--lh); font-size: var(--fs-base); }
+.composer textarea:focus-visible { outline: none; }
+.composer-hint { font-size: var(--fs-xs); color: var(--ink-3); display: flex; gap: var(--s3); flex-wrap: wrap; }
+
+/* ---------- Sesi ---------- */
+#sesi-list { gap: var(--s1); }
+.sess-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; }
+.sess-job { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: var(--s4); overflow-wrap: anywhere; }
+.fold > summary { cursor: pointer; font: 800 var(--fs-base)/1.2 var(--font-display); padding: var(--s2) 0; }
+.fold > .jobs, .fold > .table, .fold > .raw-digest { margin-top: var(--s2); }
+.fold .table { table-layout: fixed; overflow-wrap: anywhere; }
+.raw-digest { margin-bottom: 0; padding: var(--s3); background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); font: var(--fs-xs)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+
+/* ---------- Inbox / Arsip ---------- */
+.narrow { max-width: 760px; display: grid; gap: var(--s5); }
+.lesson { display: grid; gap: var(--s3); padding: var(--s4); }
+.lesson-head { display: flex; align-items: center; gap: var(--s3); }
+
+/* ---------- Dialog, toast, confetti ---------- */
+dialog.dlg { border: var(--bw-strong) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh-lg); padding: var(--s5); width: min(440px, 92vw); background: var(--surface); color: var(--ink); }
+dialog.dlg::backdrop { background: rgba(17, 17, 17, .35); }
+.dlg-title { font: 800 var(--fs-lg)/1.2 var(--font-display); margin-bottom: var(--s2); }
+.dlg-foot { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
+.quick { display: flex; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s1); }
+.toast { position: fixed; left: 50%; bottom: var(--s5); transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); background: var(--ink); color: var(--surface); padding: var(--s2) var(--s2) var(--s2) var(--s4); min-height: 40px; border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 600; z-index: 40; max-width: min(620px, 90vw); box-shadow: 4px 4px 0 var(--lime); transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.toast.is-hidden { opacity: 0; transform: translate(-50%, 8px); pointer-events: none; }
+.toast-btn { background: var(--lime); color: var(--ink); border: var(--bw) solid var(--lime); border-radius: 4px; padding: 2px var(--s2); font-weight: 800; flex: none; }
+.toast-btn:focus-visible { outline-color: var(--lime); }
+#confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 50; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .xp-pop { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar" aria-label="Navigasi utama">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">L</span><span class="brand-name">Loker</span></div>
+    <div class="nav" id="nav"></div>
+    <div class="sidebar-foot">
+      <div class="xp-card" id="xp-card"><span class="xp-num">— XP</span><span class="xp-label">belum dicatat</span></div>
+      <p class="foot-cost">Token Hermes hari ini <span class="cost" id="foot-tokens">—</span></p>
+      <div class="theme-switch" role="group" aria-label="Tema">
+        <button type="button" data-action="theme" data-t="system">Sistem</button><button type="button" data-action="theme" data-t="light">Terang</button><button type="button" data-action="theme" data-t="dark">Gelap</button>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="view" id="view-beranda" aria-labelledby="t-beranda" hidden>
+      <header class="view-head"><div class="od-fill"><h1 class="view-title" id="t-beranda">Beranda</h1><p class="view-sub" id="today-label"></p></div></header>
+      <div class="view-body" id="beranda-body"></div>
+    </section>
+
+    <section class="view" id="view-lowongan" aria-labelledby="t-low" hidden>
+      <header class="view-head">
+        <div class="od-fill"><h1 class="view-title" id="t-low">Lowongan</h1><p class="view-sub">Disaring cron Hermes setiap 08:00 dan 17:00</p></div>
+        <div class="tabs" role="tablist" aria-label="Filter status lowongan" id="job-tabs"></div>
+      </header>
+      <div class="view-body" id="low-body"></div>
+    </section>
+
+    <section class="view" id="view-sesi" aria-labelledby="t-sesi" hidden>
+      <header class="view-head">
+        <div class="od-fill"><h1 class="view-title" id="t-sesi">Sesi</h1><p class="view-sub">Hasil tiap pencarian lowongan Hermes</p></div>
+        <button class="btn" type="button" data-action="sesi-refresh">Muat ulang</button>
+      </header>
+      <div class="chat-layout">
+        <nav class="thread-list" id="sesi-list" aria-label="Daftar sesi pencarian"></nav>
+        <div class="view-body" id="sesi-body"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-papan" aria-labelledby="t-papan" hidden>
+      <header class="view-head"><div class="od-fill"><h1 class="view-title" id="t-papan">Papan</h1><p class="view-sub">Pipeline lamaran — warna menandai tahap</p></div></header>
+      <div class="board-wrap"><div class="board" id="board"></div></div>
+    </section>
+
+    <section class="view" id="view-watchlist" aria-labelledby="t-watch" hidden>
+      <header class="view-head">
+        <div class="od-fill"><h1 class="view-title" id="t-watch">Watchlist</h1><p class="view-sub">Shortlist — belum jadi lamaran</p></div>
+        <div class="tabs" role="tablist" aria-label="Filter status" id="wl-tabs"></div>
+      </header>
+      <div class="view-body" id="watch-body"></div>
+    </section>
+
+    <section class="view" id="view-chat" aria-labelledby="t-chat" hidden>
+      <header class="view-head">
+        <div class="od-fill"><h1 class="view-title" id="t-chat">Chat dengan Hermes</h1><p class="view-sub">Sesi per lowongan dibuat saat chat pertama. Hermes menyiapkan draf — app ini tidak melamar atau menerbitkan apa pun.</p></div>
+        <span class="chip">Hari ini <span class="cost" id="chat-tokens">—</span></span>
+      </header>
+      <div class="chat-layout">
+        <nav class="thread-list" id="thread-list" aria-label="Daftar sesi"></nav>
+        <div class="mount" id="chat-mount"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-inbox" aria-labelledby="t-inbox" hidden>
+      <header class="view-head"><div class="od-fill"><h1 class="view-title" id="t-inbox">Inbox</h1><p class="view-sub">Notifikasi dari Hermes dan usulan yang menunggu keputusanmu</p></div></header>
+      <div class="view-body">
+        <div class="narrow">
+          <div id="inbox-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-arsip" aria-labelledby="t-arsip" hidden>
+      <header class="view-head"><div class="od-fill"><h1 class="view-title" id="t-arsip">Arsip pelajaran</h1><p class="view-sub">Lamaran yang tidak berlanjut — bukan kegagalan, tapi bahan belajar</p></div></header>
+      <div class="view-body"><div class="narrow" id="arsip-body"></div></div>
+    </section>
+  </main>
+</div>
+
+<aside class="panel" id="panel" aria-labelledby="panel-title" hidden></aside>
+
+<dialog class="dlg" id="skip-dlg" aria-labelledby="skip-title">
+  <h2 class="dlg-title" id="skip-title">Tolak lowongan ini?</h2>
+  <p class="foot-note" id="skip-what" style="margin-bottom:var(--s3)"></p>
+  <div class="field">
+    <label for="skip-reason">Alasan (opsional)</label>
+    <div class="quick" id="skip-quick">
+      <button class="chip" type="button" data-reason="Butuh pengalaman lebih">Butuh pengalaman</button>
+      <button class="chip" type="button" data-reason="Bukan jalur yang dicari">Bukan jalurku</button>
+      <button class="chip" type="button" data-reason="Lokasi tidak cocok">Lokasi</button>
+    </div>
+    <textarea class="input" id="skip-reason" rows="2"></textarea>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn btn-ghost" type="button" data-action="skip-cancel">Batal</button>
+    <button class="btn btn-yellow" type="button" data-action="skip-confirm">Tolak</button>
+  </div>
+</dialog>
+
+<div class="toast is-hidden" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Icons (one outlined family, 2px stroke) ---------- */
+  const P = {
+    home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+    board: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
+    bookmark: 'M6 3h12v18l-6-4-6 4z',
+    chat: 'M4 5h16v11H9l-5 4z',
+    inbox: 'M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z',
+    archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+    x: 'M6 6l12 12M18 6 6 18',
+    check: 'M5 12.5 10 17l9-10',
+    arrow: 'M5 12h14M13 6l6 6-6 6',
+    up: 'M12 19V5M6 11l6-6 6 6',
+    file: 'M7 3h7l5 5v13H7zM14 3v5h5',
+    send: 'M4 12 20 4l-6 16-3-7z',
+    stop: 'M7 7h10v10H7z',
+    spin: 'M12 3a9 9 0 1 0 9 9',
+    alert: 'M12 9v4M12 16.5v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+    retry: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+    external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+    plus: 'M12 5v14M5 12h14',
+    clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+    pause: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 9v6M14 9v6',
+    dot: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    draft: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+    skip: 'M5 5l8 7-8 7zM17 5v14',
+    sparkle: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18',
+    sent: 'M3 12h12M11 6l6 6-6 6M21 4v16',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    snooze: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18M16 3h5l-5 5h5',
+    link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'
+  };
+  const icon = (n) => `<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+  // Hermes: original geometric character (content SVG with its own geometry)
+  const hermes = (size = 36) => `<svg class="hermes" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
+      <line x1="24" y1="3" x2="24" y2="9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="4" r="3" fill="#c9f24a" stroke="#111" stroke-width="2"/>
+      <rect x="5" y="9" width="38" height="34" rx="10" fill="#ffb547" stroke="#111" stroke-width="3"/>
+      <circle cx="17" cy="24" r="3.2" fill="#111"/><circle cx="31" cy="24" r="3.2" fill="#111"/>
+      <circle cx="12" cy="31" r="2.6" fill="#ff8fc6"/><circle cx="36" cy="31" r="2.6" fill="#ff8fc6"/>
+      <path d="M18 31c3 3.5 9 3.5 12 0" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round"/></svg>`;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = (s, r = document) => r.querySelector(s);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const darkMq = matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme(pref) {
+    const root = document.documentElement;
+    root.dataset.themePref = pref;
+    root.dataset.theme = pref === 'dark' || (pref === 'system' && darkMq.matches) ? 'dark' : 'light';
+    document.querySelectorAll('[data-action="theme"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === pref)));
+  }
+  darkMq.addEventListener('change', () => { if (document.documentElement.dataset.themePref === 'system') applyTheme('system'); });
+  applyTheme(document.documentElement.dataset.themePref || 'system');
+
+  /* ---------- Data (API) ---------- */
+  // Fase = kolom Papan, sama untuk semua lamaran.
+  const STAGES = [
+    { id: 'preparing', label: 'Persiapan' },
+    { id: 'applied', label: 'Melamar' },
+    { id: 'test', label: 'Tes' },
+    { id: 'interview', label: 'Interview' },
+    { id: 'offer', label: 'Offer' }
+  ];
+  const sIdx = (id) => Math.max(0, STAGES.findIndex((s) => s.id === id));
+  const sLabel = (id) => STAGES[sIdx(id)].label;
+  const stageChip = (id) => `<span class="chip st-${STAGES[sIdx(id)].id}">${sLabel(id)}</span>`;
+
+  let jobs = [], watch = [], apps = [], stats = null;
+  let caps = null, threads = [], actions = [], notes = [];
+  let sessions = [], sesi = null; // sesi: detail sesi terpilih, { id, s, jobs } atau { id, error }
+  let load = 'loading', loadError = '';
+
+  async function getJSON(path) {
+    const r = await fetch('/api/v1' + path, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`GET /api/v1${path}: HTTP ${r.status}`);
+    return r.json();
+  }
+  // shortcut: every page is loaded up front and filtered in the browser; use server filters past a few thousand rows.
+  async function getAll(path) {
+    const items = [];
+    let cursor = null;
+    do {
+      const page = await getJSON(`${path}${path.includes('?') ? '&' : '?'}limit=200${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+      items.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    return items;
+  }
+
+  // Deadline di API berupa teks bebas. Hitung mundur hanya kalau teksnya memuat tepat satu tanggal lengkap.
+  const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+  function parseDeadline(text) {
+    const found = new Set();
+    const add = (y, m, d) => {
+      const t = new Date(Date.UTC(y, m - 1, d));
+      if (t.getUTCMonth() === m - 1 && t.getUTCDate() === d) found.add(t.toISOString().slice(0, 10));
+    };
+    const s = String(text || '');
+    for (const x of s.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(+x[1], +x[2], +x[3]);
+    for (const x of s.matchAll(/\b(\d{1,2})\s+(jan(?:uari|uary)?|feb(?:ruari|ruary)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun[ie]?|jul[iy]?|agustus|august|agu|agt|aug|sep(?:tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|des(?:ember)?|dec(?:ember)?)\s+(\d{4})\b/gi)) add(+x[3], MONTHS[x[2].slice(0, 3).toLowerCase()], +x[1]);
+    // Dua tanggal (mis. rentang) = ambigu: tampilkan teks aslinya saja.
+    return found.size === 1 ? [...found][0] : null;
+  }
+  console.assert(parseDeadline('Apply before 06 Jan 2030') === '2030-01-06' && parseDeadline('sampai 30 November 2030 23.59') === '2030-11-30', 'parseDeadline: single date');
+  console.assert(parseDeadline('01 Jan 2030 - 31 Des 2030') === null && parseDeadline('dibuka Nov 2030') === null && parseDeadline('31 Feb 2030') === null, 'parseDeadline: ambiguous');
+
+  const asText = (v) => v == null ? '' : Array.isArray(v) ? v.map(asText).join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  function toJob(j) {
+    const status = j.triage === 'saved' ? 'shortlist' : j.triage === 'rejected' ? 'ditolak' : j.verdict === 'picked' ? 'dipilih' : j.verdict === 'skipped' ? 'dilewati' : 'tanpa';
+    return { id: j.id, version: j.version, company: j.company, role: j.title, location: j.location, salary: j.salary_text || 'gaji tidak dicantumkan', url: j.url,
+      reason: j.verdict_reason, verdict: j.verdict, userReason: j.triage_reason, status, session: j.verdict_session_id || j.session_id || '', rank: j.verdict_rank };
+  }
+  const toWatch = (w) => ({ id: w.id, version: w.version, company: w.company, role: w.role, url: w.url, jobId: w.job_id, appId: w.application_id, status: w.status, statusNote: w.status_note,
+    deadline: parseDeadline(w.deadline), deadlineText: w.deadline, deadlineNote: w.deadline_note, gates: asText(w.gates), how: w.how_to_apply, flow: asText(w.flow), whyFit: w.why_fit, gap: w.gap, snoozeUntil: w.snooze_until });
+  function toApp(a) {
+    const step = a.steps.findIndex((s) => s.id === a.current_step_id);
+    return { id: a.id, version: a.version, currentStepId: a.current_step_id, company: a.company, role: a.role, url: a.url, stage: a.phase, steps: a.steps, step, next: step >= 0 ? a.steps[step].label : null,
+      notes: a.notes, documents: a.documents, archived: !!a.archived_at, lesson: a.lesson, watchId: a.watch_id, jobId: a.job_id };
+  }
+  async function fetchData() {
+    const [s, j, w, a, c, t, x, n, ss] = await Promise.all([getJSON('/stats'), getAll('/jobs'), getAll('/watch-items'), getAll('/applications'),
+      getJSON('/capabilities'), getJSON('/threads'), getJSON('/actions'), getAll('/notifications'), getAll('/sessions')]);
+    stats = s; caps = c; threads = t.items; actions = x.items; notes = n; sessions = ss;
+    state.sid ||= ss[0]?.id || null;
+    if (state.sid) await loadSession(state.sid);
+    jobs = j.map(toJob).sort((x, y) => y.session.localeCompare(x.session) || (x.rank ?? 1e9) - (y.rank ?? 1e9));
+    watch = w.map(toWatch); apps = a.map(toApp);
+  }
+  // Muat ulang berurutan, supaya jawaban lama tidak menimpa yang baru. Gagal setelah pernah berhasil: data lama dipertahankan.
+  let loading = Promise.resolve();
+  function refresh() {
+    loading = loading.then(async () => {
+      const cur = load === 'ok' && visibleJobs()[state.jobIdx];
+      try { await fetchData(); load = 'ok'; }
+      catch (e) { if (load !== 'ok') { load = 'error'; loadError = e.message; paint(); } return false; }
+      const i = cur ? visibleJobs().findIndex((j) => j.id === cur.id) : -1;
+      if (i >= 0) state.jobIdx = i;
+      paint();
+      return true;
+    }).catch((e) => { console.error(e); return false; });
+    return loading;
+  }
+  function loadData() { load = 'loading'; render(); return refresh(); }
+
+  // Gambar ulang tanpa menghilangkan fokus, kursor, menu terbuka, dan posisi gulir panel.
+  function paint() {
+    const el = document.activeElement;
+    const root = el && el.closest('#panel, .view');
+    let sel = null;
+    if (root) {
+      const attrs = Object.entries(el.dataset).filter(([k]) => k !== 'version').map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('');
+      if (attrs) sel = (el.matches('.job') ? '.job' : el.tagName.toLowerCase()) + attrs;
+    }
+    const caret = el && typeof el.selectionStart === 'number' ? [el.selectionStart, el.selectionEnd] : null;
+    const menus = [...document.querySelectorAll('details.menu[open]')].map((m) => m.dataset.menu);
+    const scroll = $('#panel-body')?.scrollTop;
+    render();
+    if (state.panel) {
+      const o = getItem(state.panel.kind, state.panel.id);
+      if (!o || (state.panel.kind === 'app' && o.archived)) closePanel(false);
+      else { renderPanel(); if ($('#panel-body')) $('#panel-body').scrollTop = scroll || 0; }
+    }
+    menus.forEach((k) => document.querySelectorAll(`details.menu[data-menu="${CSS.escape(k)}"]`).forEach((m) => { m.open = true; }));
+    if (!root || el.isConnected) return;
+    const box = document.getElementById(root.id);
+    const next = (sel && box.querySelector(sel)) || (root.id === 'panel' ? box.querySelector('[data-action="close-panel"]') : root.id === 'view-lowongan' ? box.querySelector('.job.is-active') : null);
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    if (caret && typeof next.selectionStart === 'number') next.setSelectionRange(...caret);
+  }
+
+  // Teks yang belum disimpan bertahan melewati gambar ulang. base = versi saat mulai diketik.
+  const drafts = new Map();
+  function applyDrafts() {
+    document.querySelectorAll('[data-draft]').forEach((el) => { const d = drafts.get(el.dataset.draft); if (d) el.value = d.value; });
+  }
+  document.addEventListener('input', (e) => {
+    const k = e.target.dataset?.draft;
+    if (k) drafts.set(k, { value: e.target.value, base: drafts.get(k)?.base ?? Number(e.target.dataset.version) });
+  });
+  const dropDraft = (k, value) => { if (drafts.get(k)?.value === value) drafts.delete(k); };
+
+  /* ---------- Tulis: If-Match + Idempotency-Key; urungkan = endpoint kebalikan ---------- */
+  async function send(method, path, version, body) {
+    const headers = { Accept: 'application/json', 'Idempotency-Key': crypto.randomUUID() };
+    if (version != null) headers['If-Match'] = String(version);
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const init = { method, headers, body: body === undefined ? undefined : JSON.stringify(body) };
+    let r;
+    try { r = await fetch('/api/v1' + path, init); }
+    catch (e) { if (method !== 'POST') throw e; r = await fetch('/api/v1' + path, init); } // kunci sama: tidak dobel
+    const data = await r.json().catch(() => null);
+    if (!r.ok) throw Object.assign(new Error(data?.detail || `HTTP ${r.status}`), { status: r.status });
+    return data;
+  }
+  const url = (kind, id, rest = '') => `/${kind}/${encodeURIComponent(id)}${rest}`;
+  const stepUrl = (a, s, rest = '') => url('applications', a.id, `/steps/${encodeURIComponent(s.id)}${rest}`);
+  let busy = false;
+  // Satu perubahan sekaligus: perubahan kedua akan memakai versi basi. work() mengembalikan { msg, undo }.
+  async function act(work, onStale) {
+    if (busy) { toast('Perubahan sebelumnya masih disimpan.'); return false; }
+    busy = true;
+    try {
+      const out = await work();
+      const fresh = await refresh();
+      toast(fresh ? out.msg : `${out.msg} Gagal memuat ulang data.`, out.undo && (() => act(async () => { await out.undo(); return { msg: 'Diurungkan.' }; })));
+      return true;
+    } catch (e) {
+      const fresh = await refresh();
+      const tail = fresh ? 'Data sudah dimuat ulang.' : 'Gagal memuat ulang data.';
+      if (e.status === 412) { onStale?.(); toast(`Data sudah berubah di tempat lain, jadi perubahanmu tidak disimpan. ${tail} Periksa lalu ulangi.`, null, 8000); }
+      else toast(`Gagal menyimpan: ${e.message}. ${tail}`, null, 8000);
+      return false;
+    } finally { busy = false; }
+  }
+
+  // Urungkan perubahan tahap: kembalikan langkah sekarang, lalu hapus langkah yang disisipkan server.
+  const goBack = async (before, after) => {
+    let v = after.version;
+    if (after.current_step_id !== before.currentStepId) {
+      v = (before.currentStepId ? await send('POST', url('applications', before.id, '/steps:set-current'), v, { step_id: before.currentStepId })
+        : await send('POST', url('applications', before.id, ':move'), v, { phase: 'preparing' })).version;
+    }
+    for (const s of after.steps.filter((x) => !before.steps.some((y) => y.id === x.id))) v = (await send('DELETE', stepUrl(before, s), v)).version;
+  };
+  const progress = (a, rest, body, msg) => act(async () => {
+    const after = await send('POST', url('applications', a.id, rest), a.version, body);
+    return { msg: msg(toApp(after)), undo: () => goBack(a, after) };
+  });
+  const moveMsg = (a, verb) => (b) => `${a.company} ${verb} ${sLabel(b.stage)}.${b.next ? ' Langkah: ' + b.next : ''}`;
+  const addStep = (a, label, phase, typed) => act(async () => {
+    const after = await send('POST', url('applications', a.id, '/steps'), a.version, { label, phase });
+    dropDraft('step:' + a.id, typed);
+    const s = after.steps.find((x) => !a.steps.some((y) => y.id === x.id));
+    return { msg: `Langkah "${label}" ditambahkan.`, undo: () => send('DELETE', stepUrl(a, s), after.version) };
+  });
+  const removeStep = (a, s) => act(async () => {
+    const after = await send('DELETE', stepUrl(a, s), a.version);
+    return { msg: `Langkah "${s.label}" dihapus.`, undo: () => send('POST', stepUrl(a, s, ':restore'), after.version) };
+  });
+  const moveStep = (a, i) => { // i = indeks baris bawah dari pasangan yang ditukar
+    const prev = a.steps.map((s) => s.id), ids = [...prev];
+    [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
+    return act(async () => {
+      const after = await send('POST', url('applications', a.id, '/steps:reorder'), a.version, { step_ids: ids });
+      return { msg: 'Urutan langkah diubah.', undo: () => send('POST', url('applications', a.id, '/steps:reorder'), after.version, { step_ids: prev }) };
+    });
+  };
+  const TEMPLATE_STEPS = [['Seleksi berkas', 'applied'], ['Tes', 'test'], ['Interview', 'interview'], ['Offer', 'offer']];
+  const templateSteps = (a) => act(async () => {
+    let after = a;
+    for (const [label, phase] of TEMPLATE_STEPS) after = await send('POST', url('applications', a.id, '/steps'), after.version, { label, phase });
+    return { msg: 'Template langkah dipasang.', undo: () => goBack(a, after) };
+  });
+  const toggleArchive = (a) => {
+    const [on, off] = a.archived ? [':unarchive', ':archive'] : [':archive', ':unarchive'];
+    return act(async () => {
+      const after = await send('POST', url('applications', a.id, on), a.version);
+      return { msg: a.archived ? `${a.company} kembali ke Papan.` : `${a.company} dipindah ke Arsip pelajaran.`, undo: () => send('POST', url('applications', a.id, off), after.version) };
+    });
+  };
+  const addNote = (a) => {
+    const el = $('#note-input'), typed = el.value, body = typed.trim();
+    $('#note-error').hidden = !!body;
+    if (!body) { el.focus(); return; }
+    act(async () => {
+      const n = await send('POST', url('applications', a.id, '/notes'), null, { body });
+      dropDraft('note:' + a.id, typed);
+      return { msg: 'Catatan disimpan.', undo: () => send('DELETE', url('applications', a.id, '/notes/' + encodeURIComponent(n.id)), n.version) };
+    });
+  };
+  const saveLesson = (a) => {
+    const key = 'lesson:' + a.id, typed = $(`[data-draft="${CSS.escape(key)}"]`).value;
+    const d = drafts.get(key);
+    act(async () => {
+      const after = await send('PUT', url('applications', a.id, '/lesson'), d ? d.base : a.version, { lesson: typed.trim() });
+      dropDraft(key, typed);
+      return { msg: typed.trim() ? 'Pelajaran disimpan.' : 'Catatan pelajaran dikosongkan.', undo: () => send('PUT', url('applications', a.id, '/lesson'), after.version, { lesson: a.lesson || '' }) };
+    }, () => { const x = drafts.get(key), now = getItem('app', a.id); if (x && now) x.base = now.version; }); // teksnya tetap; simpan lagi = menimpa dengan sadar
+  };
+
+  // Triage
+  const canReject = (j) => j.status === 'dipilih' || j.status === 'tanpa';
+  const saveJob = (j) => {
+    if (!j || !(canReject(j) || j.status === 'dilewati')) return;
+    act(async () => {
+      const t = await send('POST', url('jobs', j.id, ':triage'), j.version, { decision: 'save' });
+      return { msg: 'Disimpan ke watchlist.', undo: () => send('POST', url('jobs', j.id, ':untriage'), t.job.version) };
+    });
+  };
+  const rejectJobs = (list, reason) => act(async () => {
+    const done = [];
+    for (const j of list) {
+      done.push((await send('POST', url('jobs', j.id, ':triage'), j.version, { decision: 'reject', reason })).job);
+      state.sel.delete(j.id);
+    }
+    return { msg: done.length > 1 ? `${done.length} lowongan ditolak.` : 'Lowongan ditolak.', undo: async () => { for (const j of done) await send('POST', url('jobs', j.id, ':untriage'), j.version); } };
+  });
+  const restoreJob = (j) => act(async () => {
+    const t = await send('POST', url('jobs', j.id, ':untriage'), j.version);
+    return { msg: 'Dikembalikan.', undo: () => send('POST', url('jobs', j.id, ':triage'), t.job.version, { decision: 'reject', reason: j.userReason || '' }) };
+  });
+  let skipJob = null;
+  function askReject(j) {
+    if (!j || !canReject(j)) return;
+    skipJob = j; // versi yang dilihat saat dialog dibuka
+    $('#skip-what').textContent = `${nameOf(j)} — ${j.role}`;
+    $('#skip-reason').value = '';
+    $('#skip-dlg').showModal();
+    $('#skip-reason').focus();
+  }
+  function confirmReject() {
+    const j = skipJob, reason = $('#skip-reason').value.trim();
+    skipJob = null;
+    $('#skip-dlg').close();
+    if (j) rejectJobs([j], reason);
+  }
+  function toggleSel(id) { if (state.sel.has(id)) state.sel.delete(id); else state.sel.add(id); paint(); }
+
+  // Watchlist
+  const watchCmd = (w, cmd, body, msg, inverse) => act(async () => {
+    const after = await send('POST', url('watch-items', w.id, ':' + cmd), w.version, body);
+    return { msg, undo: inverse && (() => send('POST', url('watch-items', w.id, ':' + inverse[0]), after.version, inverse[1])) };
+  });
+  const snoozed = (w) => !!w.snoozeUntil && dayDiff(w.snoozeUntil.slice(0, 10)) > 0;
+  // Snooze sebelumnya hanya bisa dipasang lagi kalau tanggalnya masih di depan.
+  const snoozeBack = (w) => snoozed(w) ? ['snooze', { until: w.snoozeUntil.slice(0, 10) }] : ['unsnooze'];
+  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const snooze = (w, n) => { const until = addDays(n); watchCmd(w, 'snooze', { until }, `Pengingat ${w.company} ditunda sampai ${fmtDate(until)}.`, snoozeBack(w)); };
+  const convert = async (w) => {
+    let appId = null;
+    const ok = await act(async () => {
+      const c = await send('POST', url('watch-items', w.id, ':convert'), w.version);
+      appId = c.application.id;
+      return { msg: `${w.company} masuk Papan di tahap Persiapan.`, undo: () => send('POST', url('watch-items', w.id, ':unconvert'), c.watch_item.version) };
+    });
+    if (ok) openPanel('app', appId);
+  };
+
+  /* ---------- Sinkron antar tab: SSE ---------- */
+  let syncT, dragId = null, composing = false;
+  function scheduleRefresh() {
+    clearTimeout(syncT);
+    syncT = setTimeout(() => { if (busy || dragId || composing) scheduleRefresh(); else refresh(); }, 300);
+  }
+  function listen() {
+    const es = new EventSource('/api/v1/events/stream');
+    const resync = () => { Object.keys(chat.msgs).forEach(loadMessages); scheduleRefresh(); }; // delta yang terlewat tidak diputar ulang
+    es.onopen = resync; // menutup celah antara muat pertama atau sambungan putus dan stream
+    es.onmessage = (m) => {
+      let e; try { e = JSON.parse(m.data); } catch { return resync(); }
+      const tid = String(e.ref || '').startsWith('thread:') ? e.ref.slice(7) : null;
+      if (e.type === 'message.delta' || e.type === 'message.tool') { if (tid) liveEvent(tid, e); return; }
+      if (tid && e.type.startsWith('message.') && (chat.msgs[tid] || chat.inflight[tid])) loadMessages(tid);
+      scheduleRefresh();
+    };
+    es.addEventListener('reset', resync);
+    es.onerror = () => { if (es.readyState === EventSource.CLOSED) setTimeout(listen, 5000); };
+  }
+  document.addEventListener('compositionstart', () => { composing = true; });
+  document.addEventListener('compositionend', () => { composing = false; });
+
+  const PAGE = 50;
+  const state = { view: 'beranda', panel: null, jobTab: 'dipilih', jobIdx: 0, sel: new Set(), shown: PAGE, skipShown: PAGE, skipsOpen: false, sourcesOpen: false, wlFilter: 'pending', sid: null, folds: {} };
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const dayDiff = (iso) => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.parse(today() + 'T00:00:00Z')) / 86400000);
+  const fmtDate = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00:00Z'); return isNaN(d) ? String(iso) : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(d); };
+  const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso) : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d); };
+  const initials = (s) => String(s || '').replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+  const daysLabel = (d) => d === 0 ? 'Hari ini' : d > 0 ? `${d} hari lagi` : `Lewat ${-d} hari`;
+  const dayChip = (d, urgent = true) => `<span class="chip ${d < 0 ? 'chip-grey' : urgent && d <= 7 ? 'chip-coral' : ''}">${daysLabel(d)}</span>`;
+  const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null; } catch { return null; } };
+  const domain = (u) => new URL(u).hostname.replace(/^www\./, '').toLowerCase();
+  const DOC_NAMES = { cv: 'CV', cl: 'Cover letter', cover_letter: 'Cover letter' };
+  const docName = (k) => DOC_NAMES[k] || k;
+  const srcLink = (u) => { const h = safeUrl(u); return h ? `<a class="src-link" href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(domain(h))} ↗</a>` : `<span class="muted">${u ? esc(u) : 'URL sumber belum dicatat'}</span>`; };
+  const openBtn = (u, label = 'Buka') => safeUrl(u) ? `<a class="btn btn-ghost" href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer">${icon('external')}${label}</a>` : '';
+  const nameOf = (o) => o.company || 'Perusahaan tidak tercatat';
+  const emptyBox = (title, text) => `<div class="empty"><strong>${title}</strong><span>${text}</span></div>`;
+  const btn = (action, data, label, ic, cls = '') => `<button class="btn ${cls}" type="button" data-action="${action}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${ic ? icon(ic) : ''}${label}</button>`;
+
+  /* ---------- One status machine for every item ---------- */
+  const STATUS = {
+    tanpa: ['Tanpa verdict', 'chip-grey'], dipilih: ['Dipilih Hermes', 'chip-yellow'], dilewati: ['Dilewati', 'chip-grey'], ditolak: ['Ditolak kamu', 'chip-grey'],
+    shortlist: ['Shortlist', 'chip-blue'], disiapkan: ['Disiapkan', 'st-preparing'], terkirim: ['Terkirim', 'st-applied'],
+    done: ['Selesai', 'chip-green'], tes: ['Tes', 'st-test'], interview: ['Interview', 'st-interview'], offer: ['Offer', 'st-offer'], arsip: ['Tidak lanjut · arsip', 'chip-purple']
+  };
+  const APP_STATUS = { preparing: 'disiapkan', applied: 'terkirim', test: 'tes', interview: 'interview', offer: 'offer' };
+  function statusOf(kind, o) {
+    if (kind === 'app') return o.archived ? 'arsip' : APP_STATUS[o.stage];
+    if (kind === 'watch') {
+      const a = apps.find((x) => x.id === o.appId);
+      return a ? statusOf('app', a) : o.status === 'pending' ? 'shortlist' : o.status === 'skipped' ? 'dilewati' : o.status;
+    }
+    return o.status;
+  }
+  const badge = (kind, o) => { const s = statusOf(kind, o); const [l, c] = Object.hasOwn(STATUS, s) ? STATUS[s] : [s, '']; return `<span class="chip ${c}">${esc(l)}</span>`; };
+  const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function dupChip(j) {
+    if (!j.company) return '';
+    const key = norm(j.company) + '|' + norm(j.role);
+    const inP = apps.some((a) => a.jobId !== j.id && norm(a.company) + '|' + norm(a.role) === key);
+    const inW = watch.some((w) => w.jobId !== j.id && norm(w.company) + '|' + norm(w.role) === key);
+    return inP ? `<span class="chip chip-coral">${icon('alert')}Sudah ada di Papan</span>` : inW ? `<span class="chip chip-coral">${icon('alert')}Sudah ada di Watchlist</span>` : '';
+  }
+  const getItem = (kind, id) => (kind === 'app' ? apps : kind === 'job' ? jobs : watch).find((x) => x.id === id);
+
+  let toastT;
+  const hideToast = () => $('#toast').classList.add('is-hidden');
+  function toast(msg, undo, ms) {
+    const t = $('#toast');
+    t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button class="toast-btn" type="button">Urungkan</button>' : ''}`;
+    if (undo) t.querySelector('button').addEventListener('click', () => { hideToast(); undo(); });
+    t.classList.remove('is-hidden');
+    clearTimeout(toastT);
+    toastT = setTimeout(hideToast, ms || (undo ? 6000 : 3000));
+  }
+  function copyUrl(u) {
+    const done = () => toast('URL disalin.');
+    const fail = () => toast('Tidak bisa menyalin otomatis — pilih teks URL lalu salin manual.');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(done, fail); else fail();
+  }
+
+  /* ---------- Nav ---------- */
+  const NAV = [
+    { id: 'beranda', label: 'Beranda', icon: 'home', key: 'B' },
+    { id: 'lowongan', label: 'Lowongan', icon: 'search', key: 'L' },
+    { id: 'sesi', label: 'Sesi', icon: 'clock', key: 'S' },
+    { id: 'papan', label: 'Papan', icon: 'board', key: 'P' },
+    { id: 'watchlist', label: 'Watchlist', icon: 'bookmark', key: 'W' },
+    { id: 'chat', label: 'Chat', icon: 'chat', key: 'C' },
+    { id: 'inbox', label: 'Inbox', icon: 'inbox', key: 'I' },
+    { id: 'arsip', label: 'Arsip pelajaran', icon: 'archive', key: 'A' }
+  ];
+  const picked = () => jobs.filter((j) => j.status === 'dipilih');
+  function renderNav() {
+    const counts = {
+      lowongan: picked().length,
+      papan: apps.filter((a) => !a.archived).length,
+      watchlist: watch.filter((w) => w.status === 'pending').length,
+      inbox: notes.filter((n) => !n.read_at).length + proposed().length,
+      arsip: apps.filter((a) => a.archived).length
+    };
+    $('#nav').innerHTML = NAV.map((n) => `
+      <button class="nav-item" type="button" data-action="nav" data-view="${n.id}" ${state.view === n.id ? 'aria-current="page"' : ''} aria-label="${n.label}" title="${n.label} (G lalu ${n.key})">
+        ${icon(n.icon)}<span class="nav-label">${n.label}</span>${counts[n.id] ? `<span class="nav-count">${counts[n.id]}</span>` : ''}
+      </button>`).join('');
+  }
+
+  const RENDER = {};
+  // Views yang butuh data: elemen yang menampilkan status muat/galat.
+  const BODY = { beranda: '#beranda-body', lowongan: '#low-body', sesi: '#sesi-body', papan: '#board', watchlist: '#watch-body', chat: '#chat-mount', inbox: '#inbox-list', arsip: '#arsip-body' };
+  function render() {
+    renderNav();
+    renderTokens();
+    const body = BODY[state.view];
+    if (!body || load === 'ok') RENDER[state.view]();
+    else $(body).innerHTML = load === 'loading' ? `<div class="empty" role="status"><strong>Memuat data…</strong><span>Mengambil dari server Loker.</span></div>`
+      : `<div class="banner banner-danger" role="alert">${icon('alert')}<span class="banner-text">Gagal memuat data. ${esc(loadError)}</span><button class="btn" type="button" data-action="reload">${icon('retry')}Coba lagi</button></div>`;
+    applyDrafts();
+  }
+  function go(view, opts = {}) {
+    if (state.view !== view) closePanel(false);
+    state.view = view;
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-' + view; });
+    render();
+    if (opts.focus !== false) {
+      const h = $(`#view-${view} h1`);
+      h.tabIndex = -1; h.focus({ preventScroll: true });
+    }
+  }
+
+  /* ---------- Sessions ---------- */
+  const count = (v) => typeof v === 'number' ? v : '—';
+  function sessionLine(s) {
+    const t = s.stats || {};
+    return `Sesi ${esc(fmtWhen(s.created_at))} · ${count(t.total_diperiksa)} diperiksa · ${count(t.kandidat_layak)} layak · ${count(t.baru)} baru`;
+  }
+
+  // Hanya hasil untuk sesi yang masih terpilih yang dipakai.
+  async function loadSession(id) {
+    let next;
+    try {
+      const [s, list] = await Promise.all([getJSON(url('sessions', id)), getAll('/jobs?session=' + encodeURIComponent(id))]);
+      next = { id, s, jobs: list.map((j) => ({ ...toJob(j), source: j.source, score: j.score, workType: j.work_type, seen: j.sighting || {} })) };
+    } catch (e) { next = { id, error: e.message }; }
+    if (state.sid === id) sesi = next;
+  }
+  async function openSession(id) {
+    closePanel(false);
+    state.sid = id; state.folds = {}; sesi = null;
+    RENDER.sesi();
+    $(`#sesi-list [data-sid="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    $('#sesi-body').scrollTop = 0;
+    await loadSession(id);
+    if (state.sid === id) paint();
+  }
+  // Hanya verdict di sesi ini (sighting), bukan verdict terbaru lowongannya.
+  function splitSession(list) {
+    const picks = list.filter((j) => j.seen.verdict === 'picked').sort((a, b) => (a.seen.rank ?? 1e9) - (b.seen.rank ?? 1e9));
+    const rest = list.filter((j) => j.seen.verdict !== 'picked').sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    return { picks, rest };
+  }
+  console.assert(splitSession([{ score: 1, seen: {} }, { seen: { verdict: 'picked', rank: 2 } }, { score: 9, seen: { verdict: 'skipped' } }, { seen: { verdict: 'picked', rank: 1 } }]).picks[0].seen.rank === 1, 'splitSession');
+  const sessResult = (s) => s.picked_count ? `${s.picked_count} pilihan` : s.skipped_count ? 'tanpa pilihan' : s.job_count ? 'tanpa verdict' : 'tanpa kandidat';
+  const LIVE = ['queued', 'running', 'proposed'];
+  const SESSION_ACTS = [['write_cv', 'Tune CV'], ['write_cover_letter', 'Cover letter']];
+  const OLD_STATUS = { completed: ['Selesai', 'chip-green'], expired: ['Kedaluwarsa', 'chip-grey'] }; // status hasil import
+  // Aksi yang masih terbuka menang; selain itu yang terbaru (daftar server sudah urut terbaru dulu).
+  const latestAction = (list, kind, ref, u) => { const m = list.filter((a) => a.kind === kind && (a.ref === ref || (u && a.payload?.url === u))); return m.find((a) => LIVE.includes(a.status)) || m[0]; };
+  console.assert(latestAction([{ kind: 'k', ref: 'r', status: 'error' }, { kind: 'k', payload: { url: 'u' }, status: 'proposed' }], 'k', 'r', 'u').status === 'proposed', 'latestAction');
+  function sessionAct(j, kind, label) {
+    const ref = 'job:' + j.id, a = latestAction(actions, kind, ref, j.url);
+    const [status, cls] = a ? own(A_STATUS, a.status) || own(OLD_STATUS, a.status) || [a.status, ''] : [];
+    const done = a && [...LIVE, 'approved', 'completed'].includes(a.status);
+    const off = !chatOn() ? CHAT_OFF : !safeUrl(j.url) ? 'Butuh URL lowongan.' : '';
+    const failed = a?.status === 'error';
+    return `${a ? `<span class="chip ${cls}">${esc(label)}: ${esc(status)}</span>` : ''}${done ? ''
+      : `<button class="btn btn-sm" type="button" data-action="request" data-kind="${kind}" data-ref="${esc(ref)}" ${off ? `disabled title="${esc(off)}"` : ''}>${icon(failed ? 'retry' : 'file')}${failed ? 'Coba lagi: ' : ''}${label}</button>`}`;
+  }
+  function sessionJob(j) {
+    const v = j.seen.verdict;
+    const chips = [j.source, j.score == null ? null : 'skor ' + j.score, j.workType].filter(Boolean).map((x) => `<span class="chip">${esc(x)}</span>`).join('');
+    return `<article class="sess-job box" role="listitem">
+      <div><span class="job-company">${v === 'picked' && j.seen.rank != null ? `#${esc(j.seen.rank)} · ` : ''}${esc(nameOf(j))}</span><br><button class="job-title" type="button" data-action="open-job" data-job="${esc(j.id)}">${esc(j.role)}</button></div>
+      <span class="job-meta">${j.location ? esc(j.location) : 'lokasi tidak dicantumkan'} · ${esc(j.salary)}</span>
+      <span class="foot-note">${v ? `<strong>${v === 'picked' ? 'Dipilih' : 'Dilewati'}:</strong> ${esc(j.seen.reason || 'alasan tidak dicatat')}` : '<strong>Tanpa verdict</strong>'}</span>
+      <div class="od-cluster" style="--od-gap:6px">${chips}${srcLink(j.url)}</div>
+      <div class="od-cluster">${SESSION_ACTS.map(([k, l]) => sessionAct(j, k, l)).join('')}</div>
+    </article>`;
+  }
+  const sessionJobs = (list) => `<div class="jobs" role="list">${list.map(sessionJob).join('')}</div>`;
+  const fold = (key, title, html, open = false) => `<details class="fold" data-key="${key}" ${state.folds[key] ?? open ? 'open' : ''}><summary data-fold="${key}">${title}</summary>${html}</details>`;
+  function sessionDetail() {
+    if (!state.sid) return emptyBox('Belum ada sesi', 'Sesi muncul setelah cron Hermes berjalan.');
+    if (sesi?.id !== state.sid) return '<div class="empty" role="status"><strong>Memuat sesi…</strong></div>';
+    if (sesi.error) return `<div class="banner banner-danger" role="alert">${icon('alert')}<span class="banner-text">Gagal memuat sesi. ${esc(sesi.error)}</span><button class="btn" type="button" data-action="open-session" data-sid="${esc(sesi.id)}">${icon('retry')}Coba lagi</button></div>`;
+    const { s, jobs: list } = sesi, t = s.stats || {}, { picks, rest } = splitSession(list);
+    const unjudged = list.length > 0 && list.every((j) => !j.seen.verdict);
+    const sources = Object.entries(s.source_counts || {});
+    const filtered = Array.isArray(s.filtered) ? s.filtered.filter(Boolean) : [];
+    const chip = (text, cls = '') => `<span class="chip ${cls}">${esc(text)}</span>`;
+    return `<div class="sess-detail">
+      <div><h2 class="panel-title">Sesi ${esc(s.id)}</h2><p class="view-sub">${esc(fmtWhen(s.created_at))} · ${esc(s.kind)}${s.backfill_source ? ' · sumber backfill: ' + esc(s.backfill_source) : ''} · ${esc(sessResult(s))}</p></div>
+      <div class="od-cluster" style="--od-gap:6px">${[['baru', 'baru'], ['total_diperiksa', 'diperiksa'], ['kandidat_layak', 'layak'], ['layak_sudah_pernah', 'sudah pernah tampil']].map(([k, l]) => chip(`${count(t[k])} ${l}`)).join('')}</div>
+      ${sources.length ? `<div class="od-cluster" style="--od-gap:6px" role="group" aria-label="Jumlah per sumber">${sources.map(([k, n]) => chip(`${k} ${asText(n)}`, 'chip-blue')).join('')}</div>` : ''}
+      ${chatOn() ? '' : `<div class="banner banner-warn">${icon('pause')}<span class="banner-text">${esc(CHAT_OFF)} Tombol Tune CV dan Cover letter nonaktif.</span></div>`}
+      ${unjudged ? emptyBox('Tanpa verdict', 'Hermes tidak mencatat pilihan untuk sesi ini.') : ''}
+      ${picks.length ? `<section class="section"><h3 class="section-title">Pilihan Hermes (${picks.length})</h3>${sessionJobs(picks)}</section>` : ''}
+      ${rest.length ? fold('rest', `${unjudged ? 'Kandidat' : 'Layak, tidak dipilih'} (${rest.length})`, sessionJobs(rest), unjudged) : ''}
+      ${filtered.length ? fold('filtered', `Tidak lolos filter (${filtered.length})`, `<table class="table"><thead><tr><th scope="col">Lowongan</th><th scope="col">Alasan</th><th scope="col">Sumber</th></tr></thead><tbody>${filtered.map((f) => `<tr><td><strong>${esc(asText(f.title) || '?')}</strong> <span class="muted">${esc(asText(f.company))}</span></td><td>${esc(asText(f.reason))}</td><td>${srcLink(asText(f.url))}</td></tr>`).join('')}</tbody></table>`) : ''}
+      ${s.digest_md ? fold('digest', 'Digest asli', `<pre class="raw-digest" tabindex="0">${esc(s.digest_md)}</pre>`) : '<p class="foot-note">Digest tidak tercatat untuk sesi ini.</p>'}
+      ${list.length || filtered.length ? '' : emptyBox('Tidak ada kandidat', 'Sesi ini tidak mencatat lowongan.')}
+    </div>`;
+  }
+  RENDER.sesi = function () {
+    $('#sesi-list').innerHTML = sessions.map((s) => {
+      const t = s.stats || {};
+      return `<button class="th-item" type="button" data-action="open-session" data-sid="${esc(s.id)}" aria-current="${state.sid === s.id}">
+        <span class="th-name"><span class="od-truncate">${esc(fmtWhen(s.created_at))}</span><span class="foot-note">${esc(s.kind)}</span></span>
+        <span class="th-preview">${esc(sessResult(s))} · ${count(t.baru)} baru · ${count(t.total_diperiksa)} diperiksa</span></button>`;
+    }).join('');
+    $('#sesi-body').innerHTML = sessionDetail();
+    document.querySelectorAll('#sesi-body details.fold').forEach((d) => d.addEventListener('toggle', () => { if (d.isConnected) state.folds[d.dataset.key] = d.open; }));
+  };
+
+  /* ---------- Beranda ---------- */
+  RENDER.beranda = function () {
+    $('#today-label').textContent = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    const live = apps.filter((a) => !a.archived);
+    const pending = watch.filter((w) => w.status === 'pending');
+    const due7 = pending.filter((w) => w.deadline && dayDiff(w.deadline) >= 0 && dayDiff(w.deadline) <= 7).length;
+    const undated = pending.filter((w) => !w.deadline).length;
+    const ivPlus = live.filter((a) => sIdx(a.stage) >= sIdx('interview')).length;
+    const ordered = [...live].sort((a, b) => !!b.next - !!a.next || sIdx(b.stage) - sIdx(a.stage));
+    const picks = picked().length;
+    const s = stats.sessions.latest;
+    const top = s && jobs.find((j) => j.session === s.id && j.verdict === 'picked');
+    const rem = pending.filter((w) => w.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline));
+
+    $('#beranda-body').innerHTML = `<div class="bento">
+      <section class="tile tile-yellow span-4" aria-labelledby="h-digest">
+        <div class="digest">${hermes(64)}
+          <div><h2 class="sr-only" id="h-digest">Ringkasan sesi terbaru</h2>
+            <p class="digest-text">${s ? `Sesi terbaru: ${count(s.picked_count)} lowongan dipilih, ${count(s.skipped_count)} dilewati.` : 'Belum ada sesi lowongan.'}</p>
+            <p class="digest-sub">${top ? `Peringkat teratas: <strong>${esc(nameOf(top))} — ${esc(top.role)}</strong> (${srcLink(top.url)}). ` : ''}${s ? sessionLine(s) + '.' : ''}</p>
+            <div class="actions" style="margin-top:var(--s3)">
+              <button class="btn" type="button" data-action="nav" data-view="lowongan">${icon('search')}Review lowongan</button>
+              <button class="btn btn-ghost" type="button" data-action="nav" data-view="chat">${icon('chat')}Ngobrol sama Hermes</button>
+            </div>
+          </div></div>
+      </section>
+      <section class="tile span-2" aria-labelledby="h-goal">
+        <h2 class="tile-label" id="h-goal">Target minggu ini</h2>
+        ${emptyBox('Belum ada data', 'Aksi mingguan belum dicatat.')}
+      </section>
+
+      <div class="tile tile-blue span-2 od-stat"><span class="tile-num">${live.length}</span><span class="tile-label">Lamaran aktif</span><span class="tile-hint">di Papan</span></div>
+      <div class="tile tile-pink span-2 od-stat"><span class="tile-num">${due7}</span><span class="tile-label">Deadline ≤ 7 hari</span><span class="tile-hint">dari Watchlist yang pending${undated ? ` · ${undated} tanpa tanggal pasti` : ''}</span></div>
+      <div class="tile tile-purple span-2 od-stat"><span class="tile-num">${ivPlus}</span><span class="tile-label">Tahap interview+</span><span class="tile-hint">fase Interview dan Offer</span></div>
+
+      <section class="tile span-3" aria-labelledby="h-today">
+        <div class="section-head"><h2 class="tile-label" id="h-today">Hari ini</h2><button class="link" type="button" data-action="nav" data-view="papan">Buka Papan</button></div>
+        ${ordered.length || picks || proposed().length ? `<ul class="list">
+          ${ordered.map((a) => `<li><button class="row-btn" type="button" data-action="open-app" data-app="${esc(a.id)}">
+              <span class="logo" aria-hidden="true">${esc(initials(a.company))}</span>
+              <span class="row-main"><span class="row-title od-truncate ${a.next ? '' : 'muted'}">${a.next ? esc(a.next) : 'Belum ada langkah berikutnya'}</span><span class="row-meta od-truncate">${esc(a.company)} · ${esc(a.role)}</span></span>
+              <span class="row-side">${stageChip(a.stage)}</span></button></li>`).join('')}
+          ${proposed().length ? `<li><button class="row-btn" type="button" data-action="nav" data-view="inbox">
+              <span class="logo" aria-hidden="true">${icon('inbox')}</span>
+              <span class="row-main"><span class="row-title">${proposed().length} usulan menunggu keputusanmu</span><span class="row-meta">di Inbox</span></span></button></li>` : ''}
+          ${picks ? `<li><button class="row-btn" type="button" data-action="nav" data-view="lowongan">
+              <span class="logo" aria-hidden="true">${icon('search')}</span>
+              <span class="row-main"><span class="row-title">${picks} lowongan pilihan Hermes belum di-triage</span><span class="row-meta">dari semua sesi</span></span></button></li>` : ''}
+        </ul>` : emptyBox('Belum ada apa-apa', 'Belum ada lamaran atau lowongan pilihan.')}
+      </section>
+      <section class="tile tile-green span-3" aria-labelledby="h-recap">
+        <h2 class="tile-label" id="h-recap">Rekap minggu ini</h2>
+        ${emptyBox('Belum ada data', 'Rekap muncul setelah aksi kamu dicatat di server.')}
+      </section>
+
+      <section class="tile span-4" aria-labelledby="h-dl">
+        <div class="section-head"><h2 class="tile-label" id="h-dl">Pengingat deadline</h2><button class="link" type="button" data-action="nav" data-view="watchlist">Watchlist</button></div>
+        ${rem.length ? `<div class="box" style="box-shadow:none">${rem.map((x) => `<div class="remind">
+            <span class="od-fill"><button class="title-btn od-truncate" type="button" data-action="open-watch" data-w="${esc(x.id)}">${esc(x.company)} · ${esc(x.role)}</button>
+              <span class="foot-note">${fmtDate(x.deadline)} · ${srcLink(x.url)}</span></span>
+            ${dayChip(dayDiff(x.deadline))}
+            ${reminderControls(x)}</div>`).join('')}</div>`
+          : emptyBox('Tidak ada pengingat', 'Tidak ada item pending dengan tanggal deadline yang pasti.')}
+      </section>
+      <section class="tile tile-orange span-2 od-stat" aria-label="Token Hermes hari ini"><span class="tile-num">${fmtNum(tokensToday())}</span><span class="tile-label">Token Hermes hari ini</span><span class="tile-hint">${esc(limitText())}</span></section>
+    </div>`;
+  };
+  function reminderControls(w) {
+    if (w.status !== 'pending') return '';
+    const d = { w: w.id };
+    return (snoozed(w) ? `<span class="chip">${icon('snooze')}Ditunda s.d. ${esc(fmtDate(w.snoozeUntil))}</span>${btn('unsnooze', d, 'Batalkan', '', 'btn-ghost btn-sm')}`
+      : `<details class="menu" data-menu="${esc(w.id)}"><summary class="btn btn-sm" data-w="${esc(w.id)}">${icon('snooze')}Tunda</summary><div class="menu-pop" role="group" aria-label="Tunda pengingat">${[[1, 'Besok'], [3, '3 hari'], [7, 'Minggu depan']].map(([n, l]) => `<button type="button" data-action="snooze" data-w="${esc(w.id)}" data-n="${n}">${l}</button>`).join('')}</div></details>`)
+      + btn('watch-done', d, 'Selesai', 'check', 'btn-sm');
+  }
+
+  /* ---------- Lowongan ---------- */
+  const JOB_TABS = [['dipilih', 'Pilihan Hermes'], ['disimpan', 'Disimpan'], ['ditolak', 'Ditolak kamu'], ['semua', 'Semua']];
+  const inTab = (j, t) => t === 'semua' ? j.status !== 'dilewati' : t === 'dipilih' ? j.status === 'dipilih' : t === 'disimpan' ? j.status === 'shortlist' : j.status === 'ditolak';
+  const visibleJobs = () => jobs.filter((j) => inTab(j, state.jobTab));
+  function flowCounts() {
+    const heads = [...jobs.map((j) => ['job', j]), ...watch.filter((w) => !w.jobId).map((w) => ['watch', w]), ...apps.filter((a) => !a.watchId).map((a) => ['app', a])];
+    const c = {};
+    heads.forEach(([k, o]) => { const s = statusOf(k, o); c[s] = (c[s] || 0) + 1; });
+    return c;
+  }
+  const moreBtn = (action, shown, total) => total > shown ? `<button class="btn" type="button" data-action="${action}" style="margin-top:var(--s3)">${icon('plus')}Tampilkan lagi (${shown} dari ${total})</button>` : '';
+  RENDER.lowongan = function () {
+    $('#job-tabs').innerHTML = JOB_TABS.map(([id, l]) => `<button class="tab" role="tab" type="button" data-action="job-tab" data-f="${id}" aria-selected="${state.jobTab === id}">${l} ${jobs.filter((j) => inTab(j, id)).length}</button>`).join('');
+    const s = stats.sessions.latest;
+    const sources = Object.entries((s && s.source_counts) || {}).filter(([, k]) => typeof k === 'number').sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...sources.map((x) => x[1]));
+    const list = visibleJobs();
+    state.jobIdx = Math.min(state.jobIdx, Math.max(list.length - 1, 0));
+    for (const id of state.sel) if (!list.some((j) => j.id === id && canReject(j))) state.sel.delete(id);
+    const skips = jobs.filter((j) => j.status === 'dilewati');
+    const fc = flowCounts();
+    const flow = [['Disaring', jobs.filter((j) => j.status !== 'tanpa').length], ['Shortlist', fc.shortlist || 0], ['Disiapkan', fc.disiapkan || 0], ['Terkirim', fc.terkirim || 0], ['Tes', fc.tes || 0], ['Interview', fc.interview || 0], ['Offer / tidak lanjut', (fc.offer || 0) + (fc.arsip || 0)]];
+    $('#low-body').innerHTML = `
+      <section class="box session" aria-label="Sesi terbaru">
+        <div class="od-row"><span class="od-fill session-line">${s ? sessionLine(s) : 'Belum ada sesi'}</span><span class="chip">${icon('clock')}cron 08:00 & 17:00</span></div>
+        <ol class="flow" aria-label="Alur status semua item">${flow.map(([l, k]) => `<li><span class="chip">${l} <strong>${k}</strong></span></li>`).join('')}</ol>
+        ${sources.length ? `<details class="sources" ${state.sourcesOpen ? 'open' : ''}><summary>Rincian per sumber (${sources.length} situs)</summary>
+          <div class="src-grid">${sources.map(([n, k]) => `<div class="src-row"><span>${esc(n)}</span><span class="src-bar" aria-hidden="true"><span style="width:${(k / max) * 100}%"></span></span><span class="src-n">${k}</span></div>`).join('')}</div>
+        </details>` : ''}
+      </section>
+      ${state.sel.size ? `<div class="bulkbar" role="region" aria-label="Aksi massal"><span class="od-fill">${state.sel.size} dipilih</span>
+          <button class="btn btn-yellow btn-sm" type="button" data-action="bulk-reject">${icon('x')}Tolak terpilih</button>
+          <button class="btn btn-sm" type="button" data-action="bulk-clear">Batal</button></div>` : ''}
+      ${list.length ? `<div class="jobs" role="list">${list.slice(0, state.shown).map(jobCard).join('')}</div>${moreBtn('more-jobs', state.shown, list.length)}`
+        : `<div style="margin-top:var(--s4)">${emptyBox('Belum ada di sini', 'Tidak ada lowongan di tab ini.')}</div>`}
+      ${(state.jobTab === 'dipilih' || state.jobTab === 'semua') && skips.length ? `<details class="skips" ${state.skipsOpen ? 'open' : ''}><summary>Dilewati Hermes (${skips.length})</summary>
+        <div class="skip-list">${skips.slice(0, state.skipShown).map((j) => `<div class="skip-row">
+          <div class="od-stack" style="--od-gap:4px">
+            <button class="title-btn" type="button" data-action="open-job" data-job="${esc(j.id)}">${esc(j.role)}</button>
+            <span class="job-meta">${esc(nameOf(j))}${j.location ? ' · ' + esc(j.location) : ''} · ${esc(j.salary)}</span>
+            <span class="foot-note"><strong>Alasan Hermes:</strong> ${j.reason ? esc(j.reason) : 'tidak dicatat'}</span>
+            <span>${srcLink(j.url)}</span>
+          </div>
+          <div class="actions">${btn('job-save', { job: j.id }, 'Tetap simpan', 'bookmark', 'btn-sm')}${openBtn(j.url)}</div>
+        </div>`).join('')}${moreBtn('more-skips', state.skipShown, skips.length)}</div></details>` : ''}
+      <p class="triage-hint"><span><kbd>J</kbd>/<kbd>K</kbd> pindah</span><span><kbd>S</kbd> simpan</span><span><kbd>X</kbd> tolak</span><span><kbd>O</kbd> buka sumber</span><span><kbd>Spasi</kbd> pilih</span><span><kbd>Enter</kbd> detail</span></p>`;
+    const keep = (sel, key) => { const d = $('#low-body ' + sel); if (d) d.addEventListener('toggle', () => { state[key] = d.open; }); };
+    keep('details.sources', 'sourcesOpen'); keep('details.skips', 'skipsOpen');
+  };
+  const verdictWord = (j) => j.verdict === 'skipped' ? 'Dilewati' : j.verdict === 'picked' ? 'Dipilih' : null;
+  function jobCard(j, i) {
+    const id = esc(j.id);
+    return `<article class="job box ${i === state.jobIdx ? 'is-active' : ''}" role="listitem" tabindex="-1" data-job="${id}" aria-label="${esc(nameOf(j))}, ${esc(j.role)}">
+      ${canReject(j) ? `<input class="check" type="checkbox" data-sel="${id}" ${state.sel.has(j.id) ? 'checked' : ''} aria-label="Pilih ${esc(j.role)}">` : '<span></span>'}
+      <div class="od-stack" style="--od-gap:6px">
+        <div><span class="job-company">${esc(nameOf(j))}</span><br><button class="job-title" type="button" data-action="open-job" data-job="${id}">${esc(j.role)}</button></div>
+        <div class="reason">${hermes(22)}<span>${verdictWord(j) ? `<b>${verdictWord(j)}:</b> ${j.reason ? esc(j.reason) : 'alasan tidak dicatat'}` : 'Belum ada verdict Hermes.'}</span></div>
+        <span class="job-meta">Deadline tidak tercatat · ${j.location ? esc(j.location) : '<span class="muted">lokasi tidak dicantumkan</span>'} · ${esc(j.salary)}</span>
+        <span class="job-meta">${srcLink(j.url)} · <span class="muted">umur listing tidak tercatat</span></span>
+        <div class="od-cluster" style="--od-gap:6px">${badge('job', j)}${dupChip(j)}${j.userReason ? `<span class="foot-note">Alasan kamu: ${esc(j.userReason)}</span>` : ''}</div>
+      </div>
+      <div class="job-actions">${jobWrites(j)}
+        ${openBtn(j.url)}
+        <button class="btn btn-ghost" type="button" data-action="ask-item" data-kind="job" data-id="${id}">${icon('chat')}Tanya Hermes</button>
+      </div>
+    </article>`;
+  }
+  const jobWrites = (j) => j.status === 'ditolak' ? btn('job-restore', { job: j.id }, 'Kembalikan') : j.status === 'shortlist' ? ''
+    : btn('job-save', { job: j.id }, 'Simpan', 'bookmark', 'btn-primary') + (canReject(j) ? btn('job-reject', { job: j.id }, 'Tolak', 'x') : '');
+  function focusJob(i) {
+    const list = visibleJobs();
+    if (!list.length) return;
+    state.jobIdx = Math.max(0, Math.min(i, list.length - 1));
+    if (state.jobIdx >= state.shown) { state.shown += PAGE; RENDER.lowongan(); }
+    const cards = document.querySelectorAll('.job');
+    cards.forEach((el, k) => el.classList.toggle('is-active', k === state.jobIdx));
+    const el = cards[state.jobIdx];
+    if (!el) return;
+    el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'auto' : 'smooth' });
+    if (state.panel && state.panel.kind === 'job') { state.panel.id = list[state.jobIdx].id; renderPanel(); }
+  }
+
+  /* ---------- Papan ---------- */
+  const stepText = (a) => a.step < 0 ? (a.steps.length ? `${a.steps.length} langkah · belum dimulai` : 'Urutan seleksi belum diisi')
+    : a.steps.length === 1 ? `Sekarang: ${a.next}` : `Langkah ${a.step + 1}/${a.steps.length} · ${a.next}`;
+  const docChip = (d) => `<span class="chip ${d.status === 'terbit' ? 'chip-green' : 'chip-yellow'}">${esc(docName(d.kind))} · ${d.status === 'terbit' ? 'Terbit' : 'Draf'}</span>`;
+  RENDER.papan = function () {
+    const live = apps.filter((a) => !a.archived);
+    $('#board').innerHTML = STAGES.map((s) => {
+      const items = live.filter((a) => a.stage === s.id);
+      return `<section class="col" data-stage="${s.id}" aria-label="${s.label}, ${items.length} lamaran">
+        <h2 class="col-head st-${s.id}">${s.label}<span class="col-count">${items.length}</span></h2>
+        ${items.length ? items.map((a) => `<div class="card ${state.panel && state.panel.kind === 'app' && state.panel.id === a.id ? 'is-open' : ''}" draggable="true" data-app="${esc(a.id)}">
+            <button class="card-open" type="button" data-action="open-app" data-app="${esc(a.id)}">
+              <span class="card-company">${esc(a.company)}</span>
+              <span class="card-role od-clamp-2">${esc(a.role)}</span>
+              <span class="card-next">${icon(a.step >= 0 ? 'arrow' : 'dot')}<span class="od-truncate">${esc(stepText(a))}</span></span>
+              ${a.steps.length > 1 ? `<span class="steps-bar" aria-hidden="true">${a.steps.map((x, i) => `<span class="${i <= a.step ? 'st-' + STAGES[sIdx(x.phase)].id : ''}"></span>`).join('')}</span>` : ''}
+            </button>
+            <span class="foot-note">${srcLink(a.url)}</span>
+            <span class="od-cluster" style="--od-gap:4px">${a.documents.map(docChip).join('') || '<span class="chip chip-grey">Belum ada dokumen</span>'}</span>
+          </div>`).join('') : '<p class="col-empty">Kosong</p>'}
+      </section>`;
+    }).join('');
+  };
+
+  // Drag kartu antar kolom. Keyboard tetap lewat tombol di panel detail.
+  (function boardDnd() {
+    const board = $('#board');
+    const clearDrop = () => board.querySelectorAll('.col.is-drop').forEach((c) => c.classList.remove('is-drop'));
+    let seen = null;
+    board.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('.card[data-app]'); if (!card) return;
+      dragId = card.dataset.app; seen = getItem('app', dragId);
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragId);
+      requestAnimationFrame(() => card.classList.add('is-dragging'));
+    });
+    board.addEventListener('dragend', (e) => { e.target.closest('.card')?.classList.remove('is-dragging'); clearDrop(); dragId = null; });
+    board.addEventListener('dragover', (e) => {
+      const col = e.target.closest('.col[data-stage]'); if (!col || !dragId) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      if (!col.classList.contains('is-drop')) { clearDrop(); col.classList.add('is-drop'); }
+    });
+    board.addEventListener('dragleave', (e) => { const col = e.target.closest('.col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('is-drop'); });
+    board.addEventListener('drop', (e) => {
+      const col = e.target.closest('.col[data-stage]'); if (!col || !dragId) return;
+      e.preventDefault(); clearDrop(); dragId = null;
+      const to = col.dataset.stage;
+      if (seen && seen.stage !== to) progress(seen, ':move', { phase: to }, moveMsg(seen, 'dipindah ke'));
+    });
+  })();
+
+  /* ---------- Detail panel (application, job, or watchlist item) ---------- */
+  const HOST = { app: 'papan', job: 'lowongan', watch: 'watchlist' };
+  function openPanel(kind, id, tab = 'detail') {
+    if (!getItem(kind, id)) return;
+    const p = $('#panel');
+    const wasOpen = !!state.panel;
+    if (state.view !== HOST[kind] && !(kind === 'job' && state.view === 'sesi')) go(HOST[kind], { focus: false });
+    state.panel = { kind, id, tab };
+    if (kind === 'app') RENDER.papan();
+    if (kind === 'job') {
+      const i = visibleJobs().findIndex((j) => j.id === id);
+      if (i >= 0) { state.jobIdx = i; document.querySelectorAll('.job').forEach((el, k) => el.classList.toggle('is-active', k === i)); }
+    }
+    renderPanel();
+    if (!wasOpen) {
+      p.hidden = false;
+      p.classList.add('is-entering');
+      requestAnimationFrame(() => requestAnimationFrame(() => p.classList.remove('is-entering')));
+    }
+    $('[data-action="close-panel"]').focus();
+  }
+  function closePanel(restore = true) {
+    const p = $('#panel');
+    if (p.hidden || !state.panel) return;
+    const { kind, id } = state.panel;
+    state.panel = null;
+    p.classList.add('is-leaving');
+    setTimeout(() => { if (!state.panel) p.hidden = true; p.classList.remove('is-leaving'); }, 150);
+    if (state.view === 'papan') RENDER.papan();
+    if (restore) {
+      const q = CSS.escape(id);
+      const el = kind === 'app' ? $(`[data-action="open-app"][data-app="${q}"]`) : kind === 'job' ? $(`#view-${state.view} .job[data-job="${q}"]`) || $(`#view-${state.view} [data-action="open-job"][data-job="${q}"]`) : $(`[data-action="open-watch"][data-w="${q}"]`);
+      (el || $('#nav [aria-current="page"]')).focus();
+    }
+  }
+  function renderPanel() {
+    const { kind, id, tab } = state.panel;
+    const o = getItem(kind, id);
+    if (!o) return;
+    const tabs = [['detail', 'Detail'], ['dokumen', 'Dokumen'], ['chat', 'Chat']];
+    $('#panel').innerHTML = `
+      <header class="panel-head">
+        <span class="logo" aria-hidden="true">${o.company ? esc(initials(o.company)) : icon('search')}</span>
+        <div class="od-fill"><h2 class="panel-title" id="panel-title">${esc(o.role)}</h2><p class="panel-sub">${esc(nameOf(o))}</p></div>
+        <button class="icon-btn" type="button" data-action="close-panel" aria-label="Tutup detail (Esc)">${icon('x')}</button>
+      </header>
+      <div class="panel-tabs"><div class="tabs" role="tablist" aria-label="Bagian detail">${tabs.map(([t, l]) => `<button class="tab" role="tab" type="button" data-action="panel-tab" data-tab="${t}" aria-selected="${tab === t}">${l}</button>`).join('')}</div></div>
+      <div class="panel-body ${tab === 'chat' ? 'is-chat' : ''}" id="panel-body"></div>`;
+    const body = $('#panel-body');
+    if (tab === 'chat') { mountChat(body, `${kind}:${id}`); return; }
+    body.innerHTML = tab === 'dokumen' ? docsHTML(kind, o) : `${sourceHTML(kind, o)}${kind === 'app' ? appDetailHTML(o) : kind === 'job' ? jobDetailHTML(o) : watchDetailHTML(o)}`;
+    applyDrafts();
+  }
+  function sourceHTML(kind, o) {
+    const h = safeUrl(o.url);
+    if (!h) {
+      return `<section class="section" aria-labelledby="p-src"><h3 class="section-title" id="p-src">Sumber asli</h3>
+        ${emptyBox('URL sumber belum dicatat', o.url ? esc(o.url) : 'Mengisi URL dari sini belum tersedia.')}</section>`;
+    }
+    return `<section class="section" aria-labelledby="p-src"><h3 class="section-title" id="p-src">Sumber asli</h3>
+      <div class="url-full"><a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(h)}</a>
+        <button class="btn btn-sm" type="button" data-action="copy-url" data-url="${esc(h)}">${icon('copy')}Salin</button></div>
+      <div class="actions">${openBtn(h, kind === 'app' ? 'Buka halaman sumber' : 'Buka lowongan')}<span class="foot-note">Hanya membuka halaman — melamar tetap kamu lakukan sendiri.</span></div>
+    </section>`;
+  }
+  function appDetailHTML(a) {
+    const si = sIdx(a.stage);
+    const nextStep = a.steps[a.step + 1], d = { app: a.id };
+    const tool = (act, i, ic, label, off) => `<button class="btn btn-ghost btn-sm" type="button" data-action="${act}" data-app="${esc(a.id)}" data-i="${i}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${ic}</button>`;
+    const swappable = (i) => i > 0 && i < a.steps.length && a.steps[i - 1].phase === a.steps[i].phase; // fase tidak boleh mundur
+    return `
+      <section class="section" aria-labelledby="p-stage">
+        <div class="section-head"><h3 class="section-title" id="p-stage">Tahap</h3>${badge('app', a)}</div>
+        <div>
+          <div class="progress" role="img" aria-label="Tahap ${si + 1} dari ${STAGES.length}: ${sLabel(a.stage)}">${STAGES.map((s, i) => `<span class="progress-seg ${i <= si ? 'st-' + s.id : ''}"></span>`).join('')}</div>
+          <div class="progress-labels" aria-hidden="true">${STAGES.map((s, i) => `<span style="${i === si ? 'color:var(--ink)' : ''}">${s.label}</span>`).join('')}</div>
+        </div>
+        <dl class="od-grid" style="--od-cols:2">
+          <div class="kv"><dt>Tahap sekarang</dt><dd>${stageChip(a.stage)}</dd></div>
+          <div class="kv"><dt>Langkah sekarang</dt><dd>${a.step >= 0 ? esc(stepText(a)) : '<span class="muted" style="font-weight:500">Belum ditentukan</span>'}</dd></div>
+        </dl>
+        <div class="actions">${a.stage === 'preparing' ? btn('mark-sent', d, 'Sudah kukirim', 'sent', 'btn-primary')
+          : nextStep ? btn('stage-up', d, `Lolos, lanjut ke ${esc(nextStep.label)}`, 'up', 'btn-primary') : ''}${btn('archive', d, 'Tidak lanjut', 'archive', 'btn-ghost')}</div>
+        <p class="foot-note">${a.stage === 'preparing' ? 'Kirim lamaran sendiri lewat kanal resmi perusahaan, lalu tandai di sini.' : 'Tidak lanjut? Lamaran pindah ke Arsip pelajaran, bukan ke kolom merah.'}</p>
+      </section>
+      <section class="section" aria-labelledby="p-tl">
+        <div class="section-head"><h3 class="section-title" id="p-tl">Langkah seleksi</h3><span class="foot-note">khusus lamaran ini</span></div>
+        ${a.steps.length ? `<ol class="step-list">${a.steps.map((s, i) => `<li class="step-row ${i === a.step ? 'is-current' : i < a.step ? 'is-done' : ''}">
+            <span aria-hidden="true">${i < a.step ? icon('check') : i === a.step ? icon('clock') : '○'}</span>
+            <span class="step-label od-truncate">${esc(s.label)}${i === a.step ? '<span class="sr-only"> (sekarang)</span>' : ''}${s.done_at ? ` <span class="muted">${esc(fmtDate(s.done_at))}</span>` : ''}</span>
+            ${stageChip(s.phase)}
+            <span class="step-tools">${tool('step-set', i, '●', 'Jadikan langkah sekarang', i === a.step)}${tool('step-mv', i, '↑', 'Geser ke atas', !swappable(i))}${tool('step-mv', i + 1, '↓', 'Geser ke bawah', !swappable(i + 1))}${tool('step-del', i, '✕', 'Hapus langkah', false)}</span></li>`).join('')}</ol>`
+          : `<div class="empty"><strong>Urutan seleksi belum diisi</strong><span>Tiap perusahaan beda-beda. Isi sendiri atau pakai template.</span>
+              <div class="actions">${btn('step-template', d, 'Pakai template umum', '', 'btn-sm')}${btn('step-ask', d, 'Minta Hermes susun dari JD', 'chat', 'btn-sm')}</div></div>`}
+        <div class="step-add">
+          <input class="input" id="step-new" type="text" data-draft="step:${esc(a.id)}" placeholder="Tambah langkah, mis. Psikotes" aria-label="Nama langkah baru">
+          <select class="input" id="step-phase" data-draft="phase:${esc(a.id)}" aria-label="Fase langkah baru">${STAGES.slice(1).map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}</select>
+          ${btn('step-add', d, 'Tambah', '', 'btn-sm')}
+        </div>
+      </section>
+      <section class="section" aria-labelledby="p-notes">
+        <h3 class="section-title" id="p-notes">Catatan</h3>
+        ${a.notes.length ? `<div>${a.notes.map((n) => `<div class="note"><span class="note-text" style="white-space:pre-wrap">${esc(n.body)}</span><span class="note-meta">${n.author ? esc(n.author) + ' · ' : ''}masuk sistem ${esc(fmtWhen(n.created_at))}</span></div>`).join('')}</div>`
+          : emptyBox('Belum ada catatan', 'Tidak ada catatan untuk lamaran ini.')}
+        <div class="field">
+          <label for="note-input">Tambah catatan</label>
+          <div class="capture-row"><textarea class="input" id="note-input" rows="2" data-draft="note:${esc(a.id)}"></textarea>${btn('note-add', d, 'Simpan', 'plus')}</div>
+          <p class="field-error" id="note-error" hidden>Catatan masih kosong.</p>
+        </div>
+      </section>`;
+  }
+  function jobDetailHTML(j) {
+    return `
+      <section class="section" aria-labelledby="p-why">
+        <div class="section-head"><h3 class="section-title" id="p-why">${j.verdict === 'skipped' ? 'Kenapa dilewati' : j.verdict === 'picked' ? 'Kenapa dipilih' : 'Verdict Hermes'}</h3>${badge('job', j)}</div>
+        <div class="reason box" style="padding:var(--s3);box-shadow:none">${hermes(28)}<span>${j.reason ? esc(j.reason) : j.verdict ? 'Alasan tidak dicatat.' : 'Belum ada verdict Hermes.'}</span></div>
+        ${dupChip(j) ? `<div>${dupChip(j)}</div>` : ''}
+      </section>
+      <dl class="od-grid" style="--od-cols:2">
+        <div class="kv"><dt>Deadline</dt><dd class="muted" style="font-weight:500">Tidak tercatat</dd></div>
+        <div class="kv"><dt>Lokasi</dt><dd>${j.location ? esc(j.location) : '<span class="muted" style="font-weight:500">Tidak dicantumkan</span>'}</dd></div>
+        <div class="kv"><dt>Gaji</dt><dd>${esc(j.salary)}</dd></div>
+        <div class="kv"><dt>Umur listing</dt><dd class="muted" style="font-weight:500">Tidak tercatat</dd></div>
+      </dl>
+      <div class="actions">${jobWrites(j)}</div>`;
+  }
+  const deadlineHTML = (w) => w.deadline ? `${fmtDate(w.deadline)} ${dayChip(dayDiff(w.deadline), w.status === 'pending')}`
+    : `<span class="muted" style="font-weight:500">${esc(w.deadlineText || 'Deadline tidak dicantumkan')}</span>`;
+  function watchDetailHTML(w) {
+    const line = (label, v) => v ? `<p class="note"><strong>${label}:</strong> ${esc(v)}</p>` : '';
+    return `
+      <section class="section" aria-labelledby="p-w">
+        <div class="section-head"><h3 class="section-title" id="p-w">Status</h3>${badge('watch', w)}</div>
+        ${w.gates ? line('Syarat', w.gates) : '<p class="foot-note">Tidak ada syarat yang tercatat.</p>'}
+        ${line('Cara daftar', w.how)}${line('Alur seleksi', w.flow)}${line('Kenapa cocok', w.whyFit)}${line('Gap', w.gap)}${line('Catatan status', w.statusNote)}
+        <dl class="od-grid" style="--od-cols:2">
+          <div class="kv"><dt>Deadline</dt><dd>${deadlineHTML(w)}</dd></div>
+          <div class="kv"><dt>Asal</dt><dd>${w.jobId ? 'Sesi lowongan Hermes' : '<span class="muted" style="font-weight:500">Tidak terhubung ke sesi</span>'}</dd></div>
+        </dl>
+        ${w.deadline ? line('Teks deadline', w.deadlineText) : ''}${line('Catatan deadline', w.deadlineNote)}
+        ${w.deadline && w.status === 'pending' ? `<div class="actions">${reminderControls(w)}</div>` : ''}
+        <div class="actions">${watchActions(w, '')}</div>
+      </section>`;
+  }
+  const watchActions = (w, sm) => w.appId ? `<button class="btn btn-ghost ${sm}" type="button" data-action="open-app" data-app="${esc(w.appId)}">Lihat di Papan</button>`
+    : w.status === 'pending' ? btn('to-app', { w: w.id }, 'Jadikan lamaran', 'board', 'btn-primary ' + sm) + btn('watch-skip', { w: w.id }, 'Lewati', '', 'btn-ghost ' + sm)
+    : w.status === 'skipped' || w.status === 'done' ? btn('watch-reopen', { w: w.id }, 'Aktifkan lagi', '', 'btn-ghost ' + sm) : '';
+  function docsHTML(kind, o) {
+    const docs = o.documents || [];
+    return `<section class="section" aria-labelledby="p-docs">
+      <h3 class="section-title" id="p-docs">Dokumen</h3>
+      ${docs.length ? `<div>${docs.map((d) => `<div class="doc box" style="box-shadow:var(--sh-sm)">
+          <div class="doc-head">${icon('file')}<span class="doc-name">${esc(docName(d.kind))}</span>${docChip(d)}</div>
+          <dl class="od-stack" style="--od-gap:4px">
+            <div class="doc-line"><dt>Sumber</dt><dd>${d.source_path ? `<span class="mono">${esc(d.source_path)}</span>` : '<span class="muted">Belum dicatat</span>'}</dd></div>
+            <div class="doc-line"><dt>ID resume</dt><dd>${d.resume_id ? `<span class="mono">${esc(d.resume_id)}</span>` : '<span class="muted">Belum dicatat</span>'}</dd></div>
+          </dl></div>`).join('')}</div>` : emptyBox('Belum ada dokumen', 'Tidak ada CV atau cover letter yang tercatat untuk item ini.')}
+      ${requestHTML(kind, o)}
+      <p class="foot-note">Aplikasi ini tidak pernah menerbitkan atau melamar sendiri.</p>
+    </section>${actionsSection(`${kind}:${o.id}`)}`;
+  }
+
+  /* ---------- Watchlist ---------- */
+  RENDER.watchlist = function () {
+    const tabs = [['pending', 'Shortlist'], ['skipped', 'Dilewati'], ['all', 'Semua']];
+    $('#wl-tabs').innerHTML = tabs.map(([id, l]) => `<button class="tab" role="tab" type="button" data-action="wl-filter" data-f="${id}" aria-selected="${state.wlFilter === id}">${l} ${id === 'all' ? watch.length : watch.filter((w) => w.status === id).length}</button>`).join('');
+    const rows = watch.filter((w) => state.wlFilter === 'all' || w.status === state.wlFilter)
+      .sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+    if (!rows.length) { $('#watch-body').innerHTML = emptyBox('Tidak ada lowongan di filter ini', 'Coba filter “Semua”.'); return; }
+    $('#watch-body').innerHTML = `<table class="table">
+      <thead><tr><th scope="col">Perusahaan & posisi</th><th scope="col">Deadline & pengingat</th><th scope="col">Sumber</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Aksi</span></th></tr></thead>
+      <tbody>${rows.map((w) => `<tr class="${w.status !== 'pending' ? 'is-dim' : ''}">
+          <td><div class="od-stack" style="--od-gap:4px"><button class="title-btn" type="button" data-action="open-watch" data-w="${esc(w.id)}">${esc(w.role)}</button><span class="row-meta">${esc(nameOf(w))}${w.jobId ? ' · dari sesi lowongan' : ''}</span>
+            ${w.gates ? `<span class="foot-note od-clamp-2">Syarat: ${esc(w.gates)}</span>` : ''}</div></td>
+          <td><div class="deadline">${deadlineHTML(w)}
+            ${w.status === 'pending' && w.deadline ? `<div class="actions">${reminderControls(w)}</div>` : ''}</div></td>
+          <td>${srcLink(w.url)}</td>
+          <td>${badge('watch', w)}</td>
+          <td><div class="td-actions">
+            <button class="btn btn-sm" type="button" data-action="ask-item" data-kind="watch" data-id="${esc(w.id)}">${icon('chat')}Tanya Hermes</button>
+            ${openBtn(w.url)}${watchActions(w, 'btn-sm')}
+          </div></td></tr>`).join('')}</tbody></table>
+      <p class="foot-note" style="margin-top:var(--s3)">“Jadikan lamaran” membuat kartu di Papan tahap Persiapan. Tidak ada tombol kirim — kamu melamar sendiri lewat sumber resminya.</p>`;
+  };
+
+  /* ---------- Arsip pelajaran ---------- */
+  RENDER.arsip = function () {
+    const arch = apps.filter((a) => a.archived);
+    $('#arsip-body').innerHTML = arch.length ? arch.map((a) => `
+      <article class="lesson box">
+        <div class="lesson-head"><span class="logo" aria-hidden="true">${esc(initials(a.company))}</span>
+          <div class="od-fill"><h2 class="section-title">${esc(a.company)}</h2><p class="row-meta">${esc(a.role)} · ${srcLink(a.url)}</p></div>
+          <span class="foot-note">Sampai tahap</span>${stageChip(a.stage)}</div>
+        <div class="field"><label for="lesson-${esc(a.id)}">Apa yang dipelajari?</label>
+          <textarea class="input" id="lesson-${esc(a.id)}" rows="2" data-draft="lesson:${esc(a.id)}" data-version="${a.version}">${esc(a.lesson)}</textarea></div>
+        <div class="actions">${btn('lesson-save', { app: a.id }, 'Simpan pelajaran', 'check')}${btn('unarchive', { app: a.id }, 'Kembalikan ke Papan', '', 'btn-ghost')}</div>
+      </article>`).join('')
+      : emptyBox('Arsip masih kosong', 'Tidak ada lamaran yang diarsipkan.');
+  };
+
+  /* ---------- Token & aksi ---------- */
+  const fmtNum = (n) => n == null ? '—' : new Intl.NumberFormat('id-ID').format(n);
+  const tokensToday = () => stats ? (stats.tokens.find((t) => t.date === today())?.total_tokens || 0) : null;
+  const limitText = () => caps && caps.daily_token_limit ? `batas harian ${fmtNum(caps.daily_token_limit)}` : 'tanpa batas harian';
+  function renderTokens() {
+    const t = fmtNum(tokensToday());
+    $('#foot-tokens').textContent = t; $('#chat-tokens').textContent = `${t} token`;
+  }
+  const CHAT_OFF = 'Chat belum aktif di server ini (LOKER_HERMES_KEY belum diatur).';
+  const chatOn = () => !!caps && caps.chat_enabled;
+  const ACC_NOTE = 'ACC untuk CV atau cover letter menyuruh Hermes menulis satu file turunan baru di ~/resume dan commit file itu saja; tidak menerbitkan, melamar, atau menghubungi siapa pun. Jenis lain, chat nonaktif, atau status "Disetujui (dicatat)": app tidak mengeksekusi.';
+  const KINDS = { write_cv: 'Tulis CV', write_cover_letter: 'Tulis cover letter', publish_resume: 'Terbitkan resume', fetch_jd: 'Ambil JD', set_status: 'Ubah status' };
+  const A_STATUS = { queued: ['Antre', 'chip-grey'], running: ['Sedang dikerjakan', 'chip-blue'], proposed: ['Menunggu keputusanmu', 'chip-yellow'], approved: ['Disetujui (dicatat)', 'chip-green'], rejected: ['Ditolak', 'chip-grey'], error: ['Gagal', 'chip-coral'], cancelled: ['Dibatalkan', 'chip-grey'], completed: ['Selesai dikerjakan', 'chip-green'] };
+  const proposed = () => actions.filter((a) => a.status === 'proposed');
+  const own = (map, k) => Object.hasOwn(map, k) ? map[k] : null;
+  const refItem = (ref) => { const [kind, id] = String(ref || '').split(':'); const o = ['app', 'job', 'watch'].includes(kind) && getItem(kind, id); return o ? { kind, id, o } : null; };
+  const refName = (ref) => { if (ref === 'umum') return 'Umum'; const r = refItem(ref); return r ? `${nameOf(r.o)} — ${r.o.role}` : String(ref || ''); };
+  const refOpen = (ref) => { const r = refItem(ref); return r ? btn('open-' + r.kind, { [r.kind === 'watch' ? 'w' : r.kind]: r.id }, 'Buka item', '', 'btn-ghost btn-sm') : ''; };
+  function actionCard(a, full) {
+    const p = a.payload || {}, c = p.candidate || {};
+    const [label, cls] = own(A_STATUS, a.status) || [a.status, ''];
+    const what = refItem(a.ref) ? refName(a.ref) : [c.company, c.title].filter(Boolean).join(' — ') || a.ref || '';
+    return `<div class="proposal">
+      <span class="proposal-title">${esc(own(KINDS, a.kind) || a.kind)}${what ? ' · ' + esc(what) : ''}</span>
+      <span class="foot-note">${esc(fmtWhen(a.created_at))}${a.requested_by ? ' · diminta ' + esc(a.requested_by) : ''}${a.decided_by ? ' · diputuskan ' + esc(a.decided_by) : ''}${p.url ? ' · ' + srcLink(p.url) : ''}</span>
+      ${p.error ? `<span class="field-error">${esc(asText(p.error))}</span>` : ''}
+      ${full && p.proposal ? `<details><summary class="link">Baca usulan</summary><p class="msg-text">${esc(asText(p.proposal))}</p></details>` : ''}
+      <div class="proposal-actions"><span class="chip ${cls}">${esc(label)}</span><span class="od-fill"></span>${full ? refOpen(a.ref) : ''}
+        ${a.status === 'proposed' ? btn('approve', { id: a.id }, 'Setujui', 'check', 'btn-primary btn-sm') + btn('reject', { id: a.id }, 'Tolak', 'x', 'btn-sm') : ''}</div>
+      ${a.status === 'proposed' || a.status === 'approved' ? `<span class="foot-note">${ACC_NOTE}</span>` : ''}
+    </div>`;
+  }
+  const actionsSection = (ref) => { const list = actions.filter((a) => a.ref === ref); return list.length ? `<section class="section" aria-label="Aksi untuk item ini"><h3 class="section-title">Aksi</h3>${list.map((a) => actionCard(a, true)).join('')}</section>` : ''; };
+  function requestHTML(kind, o) {
+    const off = !chatOn() ? CHAT_OFF : !safeUrl(o.url) ? 'Butuh URL lowongan.' : '';
+    const b = (k, l) => `<button class="btn btn-primary btn-sm" type="button" data-action="request" data-kind="${k}" data-ref="${esc(kind + ':' + o.id)}" ${off ? `disabled title="${esc(off)}"` : ''}>${icon('file')}${l}</button>`;
+    return `<div class="actions">${b('write_cv', 'Minta Hermes siapkan CV')}${b('write_cover_letter', 'Minta cover letter')}</div>${off ? `<p class="foot-note">${esc(off)}</p>` : ''}`;
+  }
+  const requestAction = (kind, ref) => act(async () => {
+    const r = await send('POST', '/actions', null, { kind, ref });
+    if (state.panel && ref === `${state.panel.kind}:${state.panel.id}`) state.panel.tab = 'chat';
+    return { msg: r.created ? 'Permintaan masuk antrean. Hasilnya muncul di chat item ini.' : 'Sudah ada permintaan jenis ini yang masih terbuka (lihat Inbox).' };
+  });
+  const decide = (id, cmd) => {
+    const a = actions.find((x) => x.id === id);
+    if (a) act(async () => {
+      const r = await send('POST', url('actions', a.id, ':' + cmd), a.version);
+      return { msg: cmd === 'approve' ? (r.status === 'queued' ? 'Disetujui. Eksekusi masuk antrean.' : 'Persetujuan dicatat. App tidak mengeksekusinya.') : 'Penolakan dicatat.' };
+    });
+  };
+
+  /* ---------- Inbox ---------- */
+  RENDER.inbox = function () {
+    const list = [...actions].sort((a, b) => (b.status === 'proposed') - (a.status === 'proposed'));
+    const unread = notes.filter((n) => !n.read_at).length;
+    $('#inbox-list').innerHTML = `<div class="od-stack" style="--od-gap:var(--s5)">
+      <section class="section" aria-labelledby="h-notif"><h2 class="section-title" id="h-notif">Notifikasi${unread ? ` · ${unread} belum dibaca` : ''}</h2>
+        ${notes.length ? `<ul class="list box">${notes.map((n) => `<li><div class="row-static"><span class="row-main"><span class="note-text ${n.read_at ? 'muted' : ''}" style="${n.read_at ? '' : 'font-weight:700'}">${esc(n.body)}</span><span class="row-meta">${esc(fmtWhen(n.created_at))}${n.ref ? ' · ' + esc(refName(n.ref)) : ''}${n.read_at ? ' · dibaca' : ''}</span></span>
+          <span class="row-side">${refOpen(n.ref)}${btn(n.read_at ? 'unread' : 'read', { id: n.id }, n.read_at ? 'Belum dibaca' : 'Tandai dibaca', '', 'btn-sm')}</span></div></li>`).join('')}</ul>`
+          : emptyBox('Inbox kosong', 'Belum ada notifikasi.')}</section>
+      <section class="section" aria-labelledby="h-acts"><h2 class="section-title" id="h-acts">Aksi${proposed().length ? ` · ${proposed().length} menunggu keputusan` : ''}</h2>
+        <p class="foot-note">${ACC_NOTE}</p>
+        ${list.length ? list.map((a) => actionCard(a, true)).join('') : emptyBox('Belum ada aksi', 'Minta CV atau cover letter dari tab Dokumen sebuah lowongan.')}</section></div>`;
+  };
+  const markNote = (id, cmd) => {
+    const n = notes.find((x) => x.id === id);
+    if (n) act(async () => {
+      const after = await send('POST', url('notifications', n.id, ':' + cmd), n.version);
+      return { msg: cmd === 'read' ? 'Ditandai dibaca.' : 'Ditandai belum dibaca.', undo: () => send('POST', url('notifications', n.id, cmd === 'read' ? ':unread' : ':read'), after.version) };
+    });
+  };
+
+  /* ---------- Chat ---------- */
+  // msgs: per id thread. inflight: event yang tiba selama thread itu sedang dibaca ulang.
+  const chat = { ref: 'umum', msgs: {}, errors: {}, inflight: {}, again: new Set(), scroll: {}, ctxOpen: {}, sending: false };
+  const threadOf = (ref) => threads.find((t) => t.ref === ref);
+  const isActive = (m) => m.status === 'queued' || m.status === 'running';
+  // offset dan panjang dihitung per code point, bukan unit UTF-16. false = ada celah, baca ulang pesannya.
+  function applyDelta(m, offset, text) {
+    const have = [...m.content].length;
+    if (offset > have) return false;
+    m.content += [...text].slice(have - offset).join('');
+    return true;
+  }
+  console.assert((() => { const m = { content: 'a😀' }; return applyDelta(m, 2, 'b') && applyDelta(m, 1, '😀bc') && m.content === 'a😀bc' && !applyDelta(m, 9, 'x'); })(), 'applyDelta');
+  function applyLive(tid, e) {
+    const p = e.payload || {}, m = (chat.msgs[tid] || []).find((x) => x.id === p.message_id);
+    if (!m) return false;
+    if (!isActive(m)) return true;
+    m.status = 'running';
+    if (e.type === 'message.delta') return applyDelta(m, p.offset, p.text);
+    const i = m.tool_steps.findIndex((s) => s.toolCallId === p.step.toolCallId);
+    if (i >= 0) m.tool_steps[i] = p.step; else m.tool_steps.push(p.step);
+    return true;
+  }
+  const atBottom = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const eachThread = (tid, f) => document.querySelectorAll(`.thread[data-tid="${CSS.escape(tid)}"]`).forEach((box) => f(box, box.dataset.ref));
+  function liveEvent(tid, e) {
+    if (chat.inflight[tid]) { chat.inflight[tid].push(e); return; }
+    if (!chat.msgs[tid]) return; // thread belum dibuka: dibaca utuh saat dibuka
+    if (!applyLive(tid, e)) { loadMessages(tid); return; }
+    const all = chat.msgs[tid], m = all.find((x) => x.id === e.payload.message_id);
+    eachThread(tid, (box, ref) => {
+      const el = box.querySelector(`[data-msg="${CSS.escape(m.id)}"]`), stick = atBottom(box);
+      if (el) el.outerHTML = msgHTML(m, ref, all);
+      if (stick) box.scrollTop = box.scrollHeight;
+    });
+  }
+  async function loadMessages(tid) {
+    if (chat.inflight[tid]) { chat.again.add(tid); return; }
+    const queued = chat.inflight[tid] = [];
+    let gap = false;
+    try {
+      chat.msgs[tid] = (await getJSON(url('threads', tid, '/messages'))).items;
+      delete chat.errors[tid];
+      for (const e of queued) if (!applyLive(tid, e)) gap = true;
+    } catch (e) { chat.errors[tid] = e.message; chat.msgs[tid] ||= []; }
+    delete chat.inflight[tid];
+    drawThread(tid);
+    if (chat.again.delete(tid) || gap) await loadMessages(tid);
+  }
+  function drawThread(tid) {
+    eachThread(tid, (box, ref) => {
+      const stick = atBottom(box), top = box.scrollTop;
+      box.firstElementChild.innerHTML = threadHTML(ref);
+      box.scrollTop = stick ? box.scrollHeight : top;
+      syncComposer(box.parentElement, ref);
+    });
+  }
+  const STEP_STATE = { running: ['spin', ''], completed: ['check', ''], stopped: ['pause', 'tidak selesai'] };
+  const M_STATUS = { queued: ['chip-grey', 'clock', 'Antre'], running: ['chip-blue', 'sparkle', 'Sedang bekerja…'], ok: ['chip-green', 'check', 'Selesai'], partial: ['chip-yellow', 'pause', 'Berhenti sebelum selesai'], failed: ['chip-coral', 'alert', 'Gagal'], cancelled: ['chip-grey', 'stop', 'Dihentikan'] };
+  // Teks model hanya lewat esc(): tampil sebagai teks biasa, tidak pernah sebagai HTML.
+  function msgHTML(m, ref, all) {
+    if (m.role === 'user') {
+      return `<div class="msg user" data-msg="${esc(m.id)}"><span class="avatar" aria-hidden="true">KM</span><div class="msg-body">
+        <div class="msg-head"><span class="msg-name">Kamu</span><span class="msg-time">${esc(fmtWhen(m.created_at))}</span></div>
+        <p class="msg-text">${esc(m.content)}</p></div></div>`;
+    }
+    const [cls, ic, label] = own(M_STATUS, m.status) || ['', 'dot', m.status];
+    const retry = all[all.length - 1] === m && ['failed', 'cancelled', 'partial'].includes(m.status)
+      ? `<button class="btn" type="button" data-action="retry" data-id="${esc(m.id)}" data-tid="${esc(m.thread_id)}" ${chatOn() ? '' : `disabled title="${esc(CHAT_OFF)}"`}>${icon('retry')}Coba lagi</button>` : '';
+    const banner = m.status === 'failed' ? ['banner-danger', 'alert', m.error || 'Hermes gagal menjawab.']
+      : m.status === 'partial' ? ['banner-warn', 'pause', 'Berhenti sebelum selesai. Jawaban di atas mungkin belum lengkap.']
+      : m.status === 'cancelled' ? ['banner-warn', 'stop', 'Dihentikan.'] : null;
+    const proposal = actions.find((a) => a.payload && a.payload.message_id === m.id);
+    return `<div class="msg agent" data-msg="${esc(m.id)}">${hermes(36)}<div class="msg-body">
+      <div class="msg-head"><span class="msg-name">Hermes</span><span class="msg-time">${esc(fmtWhen(m.created_at))}</span><span class="chip ${cls}">${icon(ic)}${esc(label)}</span></div>
+      ${m.tool_steps.length ? `<ol class="steps" aria-label="Langkah tool">${m.tool_steps.map((s) => { const st = s.status === 'running' && !isActive(m) ? 'stopped' : s.status; const [i, note] = own(STEP_STATE, st) || ['dot', st]; return `<li class="step" data-s="${esc(st)}">${icon(i)}<span class="step-label mono od-truncate">${esc(s.tool)}</span>${note ? `<span class="step-note">${esc(note)}</span>` : ''}</li>`; }).join('')}</ol>` : ''}
+      ${m.content || m.status === 'running' ? `<p class="msg-text">${esc(m.content)}${m.status === 'running' ? '<span class="caret" aria-hidden="true"></span>' : ''}</p>` : ''}
+      ${banner ? `<div class="banner ${banner[0]}">${icon(banner[1])}<span class="banner-text">${esc(banner[2])}</span>${retry}</div>` : ''}
+      ${proposal ? actionCard(proposal, false) : ''}
+      ${isActive(m) ? '' : `<div class="msg-foot"><span class="cost">${m.total_tokens == null ? 'token tidak dilaporkan' : fmtNum(m.total_tokens) + ' token'}</span></div>`}
+    </div></div>`;
+  }
+  const starters = (ref) => ref === 'umum' ? ['Ringkas hari ini', 'Deadline terdekat apa?'] : ref.startsWith('app:') ? ['Apa langkah berikutnya?', 'Apa gap saya untuk posisi ini?'] : ['Ringkas JD ini', 'Apa gap saya untuk posisi ini?'];
+  function threadHTML(ref) {
+    const t = threadOf(ref), msgs = t && chat.msgs[t.id];
+    if (t && !msgs) return '<div class="empty" role="status"><strong>Memuat percakapan…</strong></div>';
+    const err = t && chat.errors[t.id] ? `<div class="banner banner-danger" role="alert">${icon('alert')}<span class="banner-text">Gagal memuat percakapan. ${esc(chat.errors[t.id])}</span><button class="btn" type="button" data-action="reload-thread" data-tid="${esc(t.id)}">${icon('retry')}Coba lagi</button></div>` : '';
+    const list = msgs && msgs.length ? msgs.map((m) => msgHTML(m, ref, msgs)).join('')
+      : err ? '' : `<div class="empty"><strong>Belum ada percakapan</strong><span>${chatOn() ? 'Sesi Hermes dibuat saat kamu mengirim pesan pertama.' : esc(CHAT_OFF)}</span>
+          ${chatOn() ? `<div class="starters">${starters(ref).map((s) => `<button class="chip" type="button" data-action="starter" data-text="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}</div>`;
+    const shown = new Set((msgs || []).map((m) => m.id));
+    const rest = actions.filter((a) => a.ref === ref && !shown.has(a.payload && a.payload.message_id));
+    return err + list + rest.map((a) => actionCard(a, true)).join('');
+  }
+  function ctxHTML(ref, where) {
+    const r = refItem(ref), o = r && r.o;
+    const rows = o ? [['Item', `${esc(nameOf(o))} — ${esc(o.role)}`], ['Status', badge(r.kind, o)], ['URL sumber', srcLink(o.url)], ['Dikirim', 'Data item ini dari state app, bersama pesan pertama.']] : [['Dikirim', 'Tanpa data item tertentu.']];
+    rows.push(['Larangan', 'Hermes diperintahkan tidak melamar, submit form, atau mengirim pesan ke recruiter.'], ['ACC', ACC_NOTE]);
+    return `<details class="ctx" ${chat.ctxOpen[where] ?? where === 'chat-mount' ? 'open' : ''}><summary>Konteks yang diterima Hermes</summary><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${r ? requestHTML(r.kind, o) : ''}</details>`;
+  }
+  function mountChat(root, ref) {
+    const t = threadOf(ref);
+    root.innerHTML = `${ctxHTML(ref, root.id)}
+      <div class="thread" data-ref="${esc(ref)}" data-tid="${esc(t ? t.id : '')}" aria-live="polite"><div class="thread-inner">${threadHTML(ref)}</div></div>
+      <div class="composer"><div class="composer-inner">
+        ${chatOn() ? '' : `<div class="banner banner-warn">${icon('pause')}<span class="banner-text">${esc(CHAT_OFF)} Pesan tidak bisa dikirim; riwayat tetap bisa dibaca.</span></div>`}
+        <div class="composer-box">
+          <textarea rows="1" data-draft="chat:${esc(ref)}" aria-label="Pesan untuk Hermes" placeholder="${chatOn() ? 'Tanya Hermes…' : 'Chat tidak aktif'}" ${chatOn() ? '' : 'disabled'}></textarea>
+          <button class="btn btn-primary" type="button" data-action="send">${icon('send')}Kirim</button>
+          <button class="btn btn-yellow" type="button" data-action="stop">${icon('stop')}Stop</button>
+        </div>
+        <p class="composer-hint"><span><kbd>Enter</kbd> kirim</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> baris baru</span><span><kbd>Esc</kbd> hentikan</span></p>
+      </div></div>`;
+    syncComposer(root, ref);
+    applyDrafts();
+    const box = $('.thread', root);
+    box.scrollTop = chat.scroll[ref] ?? box.scrollHeight;
+    box.addEventListener('scroll', () => { if (box.clientHeight) chat.scroll[ref] = atBottom(box) ? undefined : box.scrollTop; });
+    $('.ctx', root).addEventListener('toggle', (e) => { if (e.target.isConnected) chat.ctxOpen[root.id] = e.target.open; });
+    if (t && !chat.msgs[t.id]) loadMessages(t.id);
+  }
+  const runningIn = (ref) => { const t = threadOf(ref); return t && (chat.msgs[t.id] || []).find(isActive); };
+  function syncComposer(root, ref) {
+    const run = runningIn(ref), go = $('[data-action="send"]', root);
+    if (!go) return;
+    go.hidden = !!run; $('[data-action="stop"]', root).hidden = !run;
+    go.disabled = !chatOn() || chat.sending;
+  }
+  const rootOf = (el) => el.closest('.composer, .thread').parentElement;
+  async function sendMessage(root) {
+    const ref = $('.thread', root).dataset.ref, typed = $('textarea', root).value, content = typed.trim();
+    if (!chatOn() || chat.sending || runningIn(ref)) return;
+    if (!content) { $('textarea', root).focus(); return; }
+    chat.sending = true; syncComposer(root, ref);
+    try {
+      let t = threadOf(ref);
+      if (!t) { t = await send('POST', '/threads', null, { ref }); if (!threadOf(ref)) threads.unshift(t); }
+      await send('POST', url('threads', t.id, '/messages'), null, { content });
+      dropDraft('chat:' + ref, typed);
+      document.querySelectorAll(`textarea[data-draft="${CSS.escape('chat:' + ref)}"]`).forEach((x) => { if (x.value === typed) x.value = ''; });
+      delete chat.scroll[ref];
+      document.querySelectorAll(`.thread[data-ref="${CSS.escape(ref)}"]`).forEach((box) => { box.dataset.tid = t.id; });
+      await loadMessages(t.id);
+    } catch (e) { toast(`Gagal mengirim: ${e.message}. Teksmu masih ada.`, null, 8000); }
+    finally {
+      chat.sending = false;
+      await refresh();
+    }
+  }
+  async function messageCmd(id, tid, cmd) {
+    try { await send('POST', url('messages', id, ':' + cmd)); }
+    catch (e) { toast(`Gagal: ${e.message}.`, null, 8000); }
+    await loadMessages(tid); await refresh();
+  }
+  const stopRun = (root) => { const m = runningIn($('.thread', root).dataset.ref); if (m) messageCmd(m.id, m.thread_id, 'cancel'); };
+  function askHermes(ref, prefill) {
+    const r = refItem(ref);
+    if (!r) return;
+    openPanel(r.kind, r.id, 'chat');
+    const el = $('#panel textarea');
+    if (!el || el.disabled) return;
+    if (!el.value) { el.value = prefill; drafts.set(el.dataset.draft, { value: prefill }); }
+    el.focus();
+  }
+  RENDER.chat = function () {
+    const refs = [...new Set(['umum', ...threads.map((t) => t.ref), chat.ref])];
+    const entry = (ref) => { const r = refItem(ref);
+      return `<button class="th-item" type="button" data-action="open-thread" data-ref="${esc(ref)}" aria-current="${chat.ref === ref}">
+        <span class="th-name"><span class="od-truncate">${esc(r ? nameOf(r.o) : ref === 'umum' ? 'Umum' : ref)}</span>${r ? badge(r.kind, r.o) : ''}</span>
+        <span class="th-preview od-truncate">${esc(r ? r.o.role : ref === 'umum' ? 'Tanya apa saja' : 'Item tidak ditemukan')}</span></button>`; };
+    $('#thread-list').innerHTML = [['Umum', 'umum'], ['Lamaran', 'app:'], ['Lowongan', 'job:'], ['Watchlist', 'watch:']].map(([title, p]) => {
+      const list = refs.filter((x) => x.startsWith(p));
+      return list.length ? `<div class="tl-group"><p class="tl-group-title">${title}</p>${list.map(entry).join('')}</div>` : '';
+    }).join('') + '<p class="foot-note">Sesi item lain dibuat saat kamu pertama kali chat dari detailnya.</p>';
+    mountChat($('#chat-mount'), chat.ref);
+  };
+  document.addEventListener('keydown', (e) => {
+    if (!e.target.matches?.('.composer textarea') || e.isComposing) return;
+    const root = rootOf(e.target);
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(root); }
+    else if (e.key === 'Escape' && runningIn($('.thread', root).dataset.ref)) { e.preventDefault(); e.stopImmediatePropagation(); stopRun(root); }
+  });
+
+  /* ---------- Events ---------- */
+  document.addEventListener('change', (e) => {
+    const id = e.target.dataset?.sel;
+    if (id) toggleSel(id);
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    const app = () => getItem('app', b.dataset.app), job = () => getItem('job', b.dataset.job), item = () => getItem('watch', b.dataset.w);
+    const menu = b.closest('details.menu'); if (menu) menu.open = false;
+    switch (b.dataset.action) {
+      case 'job-save': saveJob(job()); break;
+      case 'job-reject': askReject(job()); break;
+      case 'job-restore': restoreJob(job()); break;
+      case 'bulk-reject': rejectJobs(jobs.filter((j) => state.sel.has(j.id)), ''); break;
+      case 'bulk-clear': state.sel.clear(); paint(); $('#t-low').focus(); break;
+      case 'skip-confirm': confirmReject(); break;
+      case 'skip-cancel': skipJob = null; $('#skip-dlg').close(); break;
+      case 'mark-sent': { const a = app(); progress(a, ':mark-sent', undefined, moveMsg(a, 'ditandai terkirim; tahap')); break; }
+      case 'stage-up': { const a = app(); progress(a, '/steps:advance', undefined, moveMsg(a, 'maju; tahap')); break; }
+      case 'step-set': { const a = app(); progress(a, '/steps:set-current', { step_id: a.steps[+b.dataset.i].id }, moveMsg(a, 'sekarang di tahap')); break; }
+      case 'step-mv': moveStep(app(), +b.dataset.i); break;
+      case 'step-del': { const a = app(); removeStep(a, a.steps[+b.dataset.i]); break; }
+      case 'step-add': { const el = $('#step-new'), label = el.value.trim(); if (!label) el.focus(); else addStep(app(), label, $('#step-phase').value, el.value); break; }
+      case 'step-template': templateSteps(app()); break;
+      case 'archive': case 'unarchive': toggleArchive(app()); break;
+      case 'note-add': addNote(getItem('app', b.dataset.app)); break;
+      case 'lesson-save': saveLesson(app()); break;
+      case 'to-app': convert(item()); break;
+      case 'watch-done': { const w = item(); watchCmd(w, 'done', undefined, `${w.company} ditandai selesai.`, ['reopen']); break; }
+      case 'watch-skip': { const w = item(); watchCmd(w, 'skip', undefined, `${w.company} dilewati.`, ['reopen']); break; }
+      case 'watch-reopen': { const w = item(); watchCmd(w, 'reopen', undefined, `${w.company} aktif lagi.`, [w.status === 'done' ? 'done' : 'skip']); break; }
+      case 'snooze': snooze(item(), +b.dataset.n); break;
+      case 'unsnooze': { const w = item(); watchCmd(w, 'unsnooze', undefined, `Pengingat ${w.company} aktif lagi.`, snoozed(w) && snoozeBack(w)); break; }
+      case 'nav': go(b.dataset.view); break;
+      case 'reload': loadData(); break;
+      case 'open-session': openSession(b.dataset.sid); break;
+      case 'sesi-refresh': refresh().then((ok) => toast(ok ? 'Data dimuat ulang.' : 'Gagal memuat ulang data.')); break;
+      case 'open-app': { const a = getItem('app', b.dataset.app); if (a && a.archived) go('arsip'); else openPanel('app', b.dataset.app); break; }
+      case 'open-job': openPanel('job', b.dataset.job); break;
+      case 'open-watch': openPanel('watch', b.dataset.w); break;
+      case 'ask-item': openPanel(b.dataset.kind, b.dataset.id, 'chat'); break;
+      case 'step-ask': askHermes('app:' + b.dataset.app, 'Tolong susun urutan seleksi untuk lamaran ini dari JD dan pengumuman resminya (tiap langkah + fasenya). Jangan mengarang kalau tidak ada.'); break;
+      case 'open-thread': chat.ref = b.dataset.ref; RENDER.chat(); applyDrafts(); $(`[data-action="open-thread"][data-ref="${CSS.escape(chat.ref)}"]`)?.focus(); break;
+      case 'send': sendMessage(rootOf(b)); break;
+      case 'stop': stopRun(rootOf(b)); break;
+      case 'retry': messageCmd(b.dataset.id, b.dataset.tid, 'retry'); break;
+      case 'reload-thread': loadMessages(b.dataset.tid); break;
+      case 'starter': { const el = $('textarea', rootOf(b)); el.value = b.dataset.text; drafts.set(el.dataset.draft, { value: el.value }); el.focus(); break; }
+      case 'request': requestAction(b.dataset.kind, b.dataset.ref); break;
+      case 'approve': case 'reject': decide(b.dataset.id, b.dataset.action); break;
+      case 'read': case 'unread': markNote(b.dataset.id, b.dataset.action); break;
+      case 'close-panel': closePanel(); break;
+      case 'panel-tab': state.panel.tab = b.dataset.tab; renderPanel(); $(`[data-action="panel-tab"][data-tab="${b.dataset.tab}"]`).focus(); break;
+      case 'job-tab': state.jobTab = b.dataset.f; state.sel.clear(); state.jobIdx = 0; state.shown = PAGE; closePanel(false); render(); $(`[data-action="job-tab"][data-f="${b.dataset.f}"]`)?.focus(); break;
+      case 'more-jobs': { const i = state.shown; state.shown += PAGE; RENDER.lowongan(); focusJob(i); break; }
+      case 'more-skips': state.skipShown += PAGE; RENDER.lowongan(); break;
+      case 'wl-filter': state.wlFilter = b.dataset.f; render(); $(`[data-action="wl-filter"][data-f="${b.dataset.f}"]`)?.focus(); break;
+      case 'copy-url': copyUrl(b.dataset.url); break;
+      case 'theme': try { localStorage.setItem('loker-theme', b.dataset.t); } catch {} applyTheme(b.dataset.t); break;
+    }
+  });
+
+  let gPending = false, gTimer;
+  const GO = { b: 'beranda', l: 'lowongan', s: 'sesi', p: 'papan', w: 'watchlist', c: 'chat', i: 'inbox', a: 'arsip' };
+  document.addEventListener('keydown', (e) => {
+    if ($('#skip-dlg').open) return;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
+    if (e.target.id === 'note-input' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('[data-action="note-add"]').click(); return; }
+    if (e.key === 'Escape') {
+      const menu = $('details.menu[open]'); if (menu) { menu.open = false; $('summary', menu).focus(); return; }
+      if (state.panel) { closePanel(); return; }
+      if (typing) e.target.blur();
+      return;
+    }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (gPending) {
+      gPending = false; clearTimeout(gTimer);
+      if (GO[k]) { e.preventDefault(); go(GO[k]); }
+      return;
+    }
+    if (k === 'g') { gPending = true; gTimer = setTimeout(() => { gPending = false; }, 1200); return; }
+    if (state.view === 'lowongan' && load === 'ok' && !e.target.closest('#panel')) {
+      const cur = visibleJobs()[state.jobIdx];
+      if (k === 'j') { e.preventDefault(); focusJob(state.jobIdx + 1); }
+      else if (k === 'k') { e.preventDefault(); focusJob(state.jobIdx - 1); }
+      else if (k === 's' && cur) { e.preventDefault(); saveJob(cur); }
+      else if (k === 'x' && cur) { e.preventDefault(); askReject(cur); }
+      else if (e.key === ' ' && cur && canReject(cur) && e.target.classList.contains('job')) { e.preventDefault(); toggleSel(cur.id); }
+      else if (k === 'o' && cur && safeUrl(cur.url)) { e.preventDefault(); window.open(safeUrl(cur.url), '_blank', 'noopener,noreferrer'); }
+      else if (e.key === 'Enter' && cur && e.target.classList.contains('job')) { e.preventDefault(); openPanel('job', cur.id); }
+    }
+  });
+
+  $('#skip-quick').addEventListener('click', (e) => { const c = e.target.closest('[data-reason]'); if (c) { $('#skip-reason').value = c.dataset.reason; $('#skip-reason').focus(); } });
+  $('#skip-reason').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); confirmReject(); } });
+  $('#skip-dlg').addEventListener('close', () => { const el = $('.job.is-active'); if (el) el.focus(); });
+
+  go('beranda', { focus: false });
+  loadData();
+  listen();
+})();
+</script>
+</body>
+</html>

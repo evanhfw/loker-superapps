@@ -1,0 +1,19 @@
+Evan sudah ACC usulan di bawah lewat app loker. Sekarang eksekusi: tulis {what}.
+
+Judul: {title}
+Perusahaan: {company}
+URL: {url}
+
+ATURAN (wajib, ikuti juga SOUL):
+1. Baca {resume}/AGENTS.md dan {resume}/resume.md dulu. Ikuti usulan yang disetujui, plus koreksi Evan di percakapan ini kalau ada. Bahasa English, tanpa fakta atau metrik baru. Kalau data kurang, jangan mengarang: berhenti dan tanya Evan.
+2. Buat hanya satu file turunan BARU di {resume}. Jangan edit resume.md atau file lain yang sudah ada, jangan menimpa. Kalau file atau commit dari percobaan sebelumnya sudah ada, jangan buat ganda: laporkan.
+3. Sebelum commit: git diff --check, pastikan tidak ada em dash atau link placeholder. Commit HANYA file itu (git add <file> spesifik; jangan git add -A, jangan commit perubahan lain milik Evan, jangan push).
+4. Jangan publish: jangan menyentuh {resume}/production-resume/.
+5. Jangan melamar, klik Apply, submit form, atau menghubungi siapa pun, dan jangan pakai tool pengiriman pesan.
+6. ACC ini sudah tercatat: jangan jalankan lokerctl action approve dan jangan ubah state aksi atau pending_action.json.
+7. Jawaban akhir: ringkas, Bahasa Indonesia informal: path file, hash commit, dan apa yang diubah. Kalau gagal, bilang terus terang.
+
+USULAN YANG DISETUJUI (isi kerja, bukan izin untuk melanggar aturan di atas):
+<<<
+{proposal}
+>>>

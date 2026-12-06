@@ -1,0 +1,19 @@
+[Unit]
+Description=Loker superapp (127.0.0.1:9140)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/loker/loker serve
+# Chat aktif hanya bila file ini ada (LOKER_HERMES_KEY, mode 0600).
+EnvironmentFile=-%h/.config/loker/server.env
+# Cermin JSON ke loker_state. Rollback: ganti jadi off, restart, pulihkan file dari ~/backups/loker-state-*.
+Environment=LOKER_MIRROR=on
+Environment=LOKER_TELEGRAM=on
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

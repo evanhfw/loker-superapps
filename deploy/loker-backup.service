@@ -1,0 +1,7 @@
+[Unit]
+Description=Loker database backup (keeps 14 days in ~/backups/loker)
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=%h/.local/lib/loker/loker admin backup %h/backups/loker
